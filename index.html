@@ -2,7 +2,7 @@
 <html lang="bn">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>ব্যবসা ম্যানেজার — Business ERP</title>
 <!-- PWA — এই অ্যাপকে ইনস্টলযোগ্য করে (ডেস্কটপ/মোবাইলে আইকন হিসেবে বসে) -->
 <link rel="manifest" href="manifest.json">
@@ -33,6 +33,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="mobile.css">
 <link rel="stylesheet" href="theme-xp.css">
 </head>
 <body>
@@ -42,30 +43,27 @@
 <!-- ================= CONNECTING / SETUP SCREEN ================= -->
 <div id="bootScreen" style="min-height:100vh;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 20% 20%, #163a32 0%, #0e1f1c 60%);padding:20px;">
   <div class="login-box" style="max-width:520px;">
-    <div class="brand"><div class="brand-mark">৳</div><div><h1>ব্যবসা ম্যানেজার</h1><p>Smart Business ERP — Cloud সংযোগ হচ্ছে...</p></div></div>
-    <div id="bootStatus" style="margin-top:18px;font-size:13.5px;color:var(--muted);">🔄 সার্ভারের সাথে সংযোগ করা হচ্ছে...</div>
+    <div class="brand"><div class="brand-mark">৳</div><div><h1>ব্যবসা ম্যানেজার</h1><p>Smart Business ERP</p></div></div>
+    <div id="bootStatus" style="margin-top:18px;font-size:13.5px;color:var(--muted);">🔄 সংযোগ হচ্ছে...</div>
     <div id="bootSetup" class="hidden" style="margin-top:16px;">
       <div class="login-hint" style="line-height:1.8;">
-        ❗ এই অ্যাপ এখনো কোনো ডেটাবেসের সাথে যুক্ত নেই।<br><br>
-        এটা ঠিক করতে ফাইলের একেবারে নিচের দিকে <b>"CONFIG — এখানে আপনার Firebase তথ্য বসান"</b> অংশে গিয়ে
-        নিজের Firebase প্রজেক্টের <b>firebaseConfig</b> বসিয়ে দিন।<br><br>
-        বিস্তারিত ধাপে ধাপে নির্দেশনা চ্যাটে দেওয়া আছে।
+        ❗ অ্যাপের সেটআপ সম্পূর্ণ নয় — বিক্রেতার সাথে যোগাযোগ করুন।
       </div>
     </div>
   </div>
 </div>
 
-<!-- ================= দোকান-সংযোগ (Firebase Email/Password) ================= -->
+<!-- ================= ডিভাইস-সংযোগ ================= -->
 <div id="shopGate" style="display:none;">
   <div class="login-box">
     <div class="brand"><div class="brand-mark">৳</div><div><h1>ব্যবসা ম্যানেজার</h1><p>Smart Business ERP — নিরাপদ সংযোগ</p></div></div>
-    <h2>🔒 দোকানের সংযোগ</h2>
-    <div class="set-note" style="margin:0 0 12px;">এই ডিভাইসটি এই দোকানের ডেটাবেসের সাথে যুক্ত হচ্ছে। দোকানের মালিকের দেওয়া <b>সংযোগ-ইমেইল ও পাসওয়ার্ড</b> দিন — প্রতি ডিভাইসে একবারই লাগবে।</div>
+    <h2>🔒 সংযোগ করুন</h2>
+    <div class="keep-note" style="margin:0 0 12px;font-size:13.5px;color:var(--muted);">আপনার ডিভাইসকে অ্যাপের সাথে সংযুক্ত করুন</div>
     <div class="field"><label>সংযোগ ইমেইল</label><input id="gateEmail" type="email" autocomplete="username" placeholder="shop@example.com"></div>
     <div class="field"><label>সংযোগ পাসওয়ার্ড</label><input id="gatePass" type="password" autocomplete="current-password" placeholder="••••••••"></div>
     <button class="btn btn-primary" id="gateBtn" onclick="shopGateLogin()">সংযুক্ত করুন</button>
     <div class="login-err" id="gateErr"></div>
-    <div class="login-hint">মালিকের জন্য: Firebase Console → Authentication → Users → "Add user" থেকে এই ইমেইল-পাসওয়ার্ড বানান। বিস্তারিত ধাপ সাথের <b>SECURITY_SETUP.txt</b> ফাইলে।</div>
+    <div class="login-hint">🔐 নিজের আইডি-পাসওয়ার্ড কারো সাথে শেয়ার করবেন না। সর্বদা সতর্ক থাকুন।</div>
   </div>
 </div>
 
@@ -91,7 +89,7 @@
     <button class="btn btn-primary" onclick="doLogin()">প্রবেশ করুন</button>
     <div class="login-err" id="loginErr"></div>
     <div class="login-hint" id="loginHint">
-      ইউজারনেম ও পাসওয়ার্ড দোকানের এডমিনের কাছ থেকে নিন।
+      🔐 নিজের আইডি-পাসওয়ার্ড কারো সাথে শেয়ার করবেন না। কাজ শেষে লগআউট করুন। সর্বদা সতর্ক থাকুন।
     </div>
     <button class="btn btn-outline hidden" id="installBtn" style="width:100%;margin-top:10px;" onclick="triggerInstall()">📲 অ্যাপ হিসেবে ইনস্টল করুন</button>
   </div>
@@ -175,6 +173,8 @@
 <script src="js/returns.js"></script>
 <script src="js/barcode.js"></script>
 <script src="js/holds.js"></script>
+<script src="js/mobile.js"></script>
+<script src="js/tips.js"></script>
 <script src="js/purchase-extra.js"></script>
 <script src="js/boot.js"></script>
 </body>

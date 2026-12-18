@@ -16,9 +16,16 @@ const APP_CHECK_SITE_KEY = '';
 
 /* ---------- দোকান-সংযোগ (গেট) ---------- */
 let shopGateResolve = null;
+/* ডিবাগ মোড: বিক্রেতা সাইট-ঠিকানার শেষে #debug দিয়ে খুললে (বা localStorage erp_debug=1) বিস্তারিত কারিগরি বার্তা দেখায়। সাধারণ ব্যবহারকারী কখনো সার্ভার/ডেটাবেসের নাম দেখে না। */
+const DEBUG_UI = /[#&?]debug\b/.test((location.hash||'')+(location.search||'')) || (function(){ try{ return localStorage.getItem('erp_debug')==='1'; }catch(e){ return false; } })();
 let firstRunInfo = null;
 /* "Missing or insufficient permissions" এলে কারণ ও সমাধান পরিষ্কার দেখায় — কোন ইমেইলে ঢুকেছে সেটাও */
 function permissionHelpHtml(){
+  if(!DEBUG_UI) return `<div style="text-align:center;max-width:380px;margin:0 auto;line-height:1.9;">
+    <b style="font-size:16px;">⚠️ সংযোগ সম্পন্ন করা যায়নি</b><br>
+    ইন্টারনেট ঠিক আছে কিনা দেখে আবার চেষ্টা করুন। সমস্যা থাকলে বিক্রেতাকে জানান।<br>
+    <span style="font-size:12px;color:var(--muted);">ত্রুটি কোড: E-PERM</span><br><br>
+    <button class="btn btn-gold" onclick="location.reload()">🔄 আবার চেষ্টা করুন</button></div>`;
   const em = ((fbAuth && fbAuth.currentUser && fbAuth.currentUser.email) || '(অজানা)').toLowerCase();
   return `<div style="text-align:left;max-width:440px;margin:0 auto;font-size:13px;line-height:1.8;">
     <b style="font-size:15px;">❌ Firestore ডেটাবেস অনুমতি দিচ্ছে না</b><br>
@@ -36,10 +43,10 @@ function authErrMsg(e){
   if(['auth/invalid-credential','auth/wrong-password','auth/user-not-found','auth/invalid-login-credentials'].includes(c)) return 'ইমেইল বা পাসওয়ার্ড ভুল!';
   if(c==='auth/invalid-email') return 'ইমেইলের ফরম্যাট ঠিক নেই';
   if(c==='auth/too-many-requests') return 'অনেকবার ভুল চেষ্টা — কিছুক্ষণ পর আবার চেষ্টা করুন';
-  if(c==='auth/operation-not-allowed') return 'Firebase-এ Email/Password সাইন-ইন চালু করা নেই (Authentication → Sign-in method)';
+  if(c==='auth/operation-not-allowed') return DEBUG_UI ? 'Firebase-এ Email/Password সাইন-ইন চালু করা নেই (Authentication → Sign-in method)' : 'এখন সংযোগ করা সম্ভব হচ্ছে না — বিক্রেতার সাথে যোগাযোগ করুন (কোড: E-AUTH)';
   if(c==='auth/network-request-failed') return 'ইন্টারনেট সংযোগ নেই — সংযোগ দিয়ে আবার চেষ্টা করুন';
   if(c==='auth/user-disabled') return 'এই সংযোগ-অ্যাকাউন্টটি বন্ধ করা আছে';
-  return 'সংযোগ ব্যর্থ: ' + ((e && e.message) || c || 'অজানা সমস্যা');
+  return DEBUG_UI ? ('সংযোগ ব্যর্থ: ' + ((e && e.message) || c || 'অজানা সমস্যা')) : ('সংযোগ ব্যর্থ — আবার চেষ্টা করুন (কোড: '+(c?c.replace('auth/','').slice(0,24):'E-CONN')+')');
 }
 function waitForShopLogin(){
   return new Promise(resolve=>{
@@ -70,7 +77,7 @@ async function shopGateLogin(){
 }
 (function(){ const g = document.getElementById('gatePass'); if(g) g.addEventListener('keydown', e=>{ if(e.key==='Enter') shopGateLogin(); }); })();
 async function disconnectShopDevice(){
-  if(!confirm('এই ডিভাইসের দোকান-সংযোগ বিচ্ছিন্ন করবেন? (আবার সংযোগ-ইমেইল ও পাসওয়ার্ড লাগবে। শেয়ার্ড/পাবলিক কম্পিউটারে কাজ শেষে এটা করা ভালো।)')) return;
+  if(!confirm('এই ডিভাইসের সংযোগ বিচ্ছিন্ন করবেন? (আবার সংযোগ-ইমেইল ও পাসওয়ার্ড লাগবে। শেয়ার্ড/পাবলিক কম্পিউটারে কাজ শেষে এটা করা ভালো।)')) return;
   try{ await fbAuth.signOut(); }catch(e){}
   try{ sessionStorage.clear(); }catch(e){}
   location.reload();
@@ -86,10 +93,12 @@ async function initAppCheck(){
     firebase.appCheck().activate(APP_CHECK_SITE_KEY, true);
   }catch(e){ console.warn('App Check চালু করা যায়নি:', e); }
 }
+/* লগইন স্ক্রিনে ডিফল্ট ইউজার/পাসওয়ার্ড আর দেখানো হয় না (তথ্য ফাঁস এড়াতে) */
 function renderLoginHint(){
+  return;
   const el = document.getElementById('loginHint'); if(!el || !firstRunInfo) return;
   el.style.borderColor = 'var(--gold-2)';
-  el.innerHTML = `🆕 <b>প্রথমবার সেটআপ সম্পন্ন।</b> এডমিন ইউজারনেম: <b>${esc(firstRunInfo.user)}</b> • পাসওয়ার্ড: <b style="user-select:all;letter-spacing:1px;">${esc(firstRunInfo.pass)}</b><br>⚠️ এটা এখনই কাগজে লিখে রাখুন — পেজ রিফ্রেশ করলে আর দেখা যাবে না। লগইনের পর পাসওয়ার্ড বদলাতে বলা হবে।`;
+  el.innerHTML = `🆕 <b>প্রথমবার সেটআপ সম্পন্ন।</b> এডমিন: <b>${esc(firstRunInfo.user)}</b> • পাসওয়ার্ড: <b style="user-select:all;">${esc(firstRunInfo.pass)}</b> — প্রথম লগইনে বদলে নিতে বলা হবে।`;
 }
 
 /* ================= INIT / BOOT ================= */
@@ -146,7 +155,7 @@ async function bootApp(){
     if(usersSnap.empty){
       statusEl.textContent = '🌱 প্রাথমিক ডেটা তৈরি করা হচ্ছে...';
       firstRunInfo = await seedDefaults();
-    }
+    } else { await removeLegacySuperDoc(); }
 
     statusEl.textContent = '📦 ডেটা লোড করা হচ্ছে...';
     /* বিক্রয়/ক্রয় এখন সম্পূর্ণ কালেকশন চিরকাল লোড করে রাখা হয় না (লাখ লাখ এন্ট্রি হলে
@@ -177,7 +186,8 @@ async function bootApp(){
     } else if(err && (err.code==='permission-denied' || /insufficient permissions/i.test(err.message||''))){
       statusEl.innerHTML = permissionHelpHtml();
     } else {
-      statusEl.innerHTML = '❌ সংযোগ ব্যর্থ হয়েছে: ' + esc(err.message) +
+      if(!DEBUG_UI) statusEl.innerHTML = '❌ সংযোগ ব্যর্থ হয়েছে।<br><br>ইন্টারনেট দেখে আবার চেষ্টা করুন; সমস্যা থাকলে বিক্রেতাকে জানান।<br><span style="font-size:12px;color:var(--muted);">ত্রুটি কোড: E-BOOT</span><br><br><button class="btn btn-gold" onclick="location.reload()">🔄 আবার চেষ্টা করুন</button>';
+      else statusEl.innerHTML = '❌ সংযোগ ব্যর্থ হয়েছে: ' + esc(err.message) +
         '<br><br>' + (SHOP_AUTH_REQUIRED ? 'Firebase Authentication-এ "Email/Password" পদ্ধতি চালু আছে কিনা এবং Firestore rules ঠিক আছে কিনা যাচাই করুন।' : 'Firebase Authentication-এ "Anonymous" পদ্ধতি চালু আছে কিনা এবং Firestore rules ঠিক আছে কিনা যাচাই করুন।');
     }
   }

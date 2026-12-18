@@ -160,6 +160,7 @@ function deleteUser(id){
   if(!u.disabled) bumpUserCounter(-1);
 }
 function openChangePasswordModal(){
+  if(currentUser && currentUser.virtual){ alert('এই অ্যাকাউন্টের পাসওয়ার্ড অ্যাপের ভেতর থেকে বদলানো যায় না — ম্যানেজমেন্ট কনসোল থেকে বদলাতে হয়।'); return; }
   openModal(`
     <h3>নিজের পাসওয়ার্ড পরিবর্তন করুন</h3>
     <div class="form-row full"><label>বর্তমান পাসওয়ার্ড</label><input id="cp_old" type="password"></div>
@@ -198,6 +199,7 @@ function settingsTabList(){
   return [
     {k:'shop',    ic:'🏪', label:'দোকানের তথ্য',        min:'director'},
     {k:'print',   ic:'🖨️', label:'প্রিন্ট',              min:'user'},
+    {k:'units',   ic:'📏', label:'একক',                  min:'director', perm:'units'},
     {k:'account', ic:'👤', label:'আমার অ্যাকাউন্ট',      min:'user'},
     {k:'users',   ic:'🔐', label:'ইউজার ম্যানেজমেন্ট',   min:'director', perm:'users'},
     {k:'backup',  ic:'♻️', label:'ব্যাকআপ / রিস্টোর',    min:'director', perm:'backup'},
@@ -205,6 +207,40 @@ function settingsTabList(){
     {k:'license', ic:'🔑', label:'লাইসেন্স',             min:'director', perm:'license'},
     {k:'duties',  ic:'✅', label:'এডমিনের দায়িত্ব',     min:'admin'}
   ].filter(t=>hasAccess(t.min) && (!t.perm || can(t.perm)));
+}
+/* ===== একক ===== */
+function settingsUnitsHtml(){
+  const l = (DB.settings && Array.isArray(DB.settings.units) && DB.settings.units.length) ? DB.settings.units : DEFAULT_UNITS;
+  return `<div class="card set-card"><h3>📏 এককের তালিকা</h3>
+    <div class="set-note">পণ্য যোগ করার সময় "একক" ঘরে এই তালিকা সাজেশন হিসেবে আসে (যেকোনো নতুন একক নিজে লিখলেও চলে)। নাম বদলালে ওই এককের সব পণ্যে নিজে বদলে যায়; তালিকা থেকে বাদ দিলে পণ্যে কিছু বদলায় না।</div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;margin:12px 0;">${l.map(u=>`<span class="hold-chip" style="gap:6px;"><b>${esc(u)}</b><a onclick='renameUnit(${attrJson(u)})' title="নাম বদলান">✏️</a><a onclick='removeUnit(${attrJson(u)})' title="তালিকা থেকে বাদ">✖</a></span>`).join('')}</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;"><input id="newUnit" type="text" placeholder="নতুন একক (যেমন: মণ)" style="max-width:220px;" onkeydown="if(event.key==='Enter'){event.preventDefault();addUnit();}"><button class="btn btn-gold small-btn" onclick="addUnit()">＋ যোগ</button>
+    <button class="btn btn-outline small-btn" onclick="resetUnits()" title="ডিফল্ট তালিকায় ফেরা">↺ ডিফল্ট</button></div>
+  </div>`;
+}
+function saveUnits(list){ DB.settings = {...(DB.settings||{}), units:list}; fireWrite(fsDB.collection('erp_settings').doc('business').set({units:list},{merge:true}), 'একক'); refreshUnitList(); if(settingsTab==='units') renderSettingsBody(); }
+function addUnit(){
+  const v = (document.getElementById('newUnit').value||'').trim(); if(!v) return;
+  const l = [...((DB.settings&&DB.settings.units&&DB.settings.units.length)?DB.settings.units:DEFAULT_UNITS)];
+  if(l.includes(v)){ toast('এই একক আগেই আছে'); return; }
+  l.push(v); saveUnits(l);
+}
+function removeUnit(u){
+  const l = ((DB.settings&&DB.settings.units&&DB.settings.units.length)?DB.settings.units:DEFAULT_UNITS).filter(x=>x!==u);
+  saveUnits(l);
+}
+function resetUnits(){ if(confirm('এককের তালিকা ডিফল্টে ফেরাবেন?')) saveUnits([...DEFAULT_UNITS]); }
+async function renameUnit(old){
+  const nu = (prompt('"'+old+'" এর নতুন নাম:', old)||'').trim(); if(!nu || nu===old) return;
+  const using = DB.products.filter(p=>p.unit===old || p.altUnit===old);
+  if(!confirm(using.length ? `${using.length}টি পণ্যে "${old}" বদলে "${nu}" হবে — ঠিক আছে?` : `"${old}" → "${nu}" (তালিকায় বদলাবে)`)) return;
+  for(let i=0;i<using.length;i+=400){
+    const batch = fsDB.batch();
+    using.slice(i,i+400).forEach(p=>{ const upd = {}; if(p.unit===old){ upd.unit = nu; p.unit = nu; } if(p.altUnit===old){ upd.altUnit = nu; p.altUnit = nu; } batch.update(fsDB.collection('erp_products').doc(String(p.id)), upd); });
+    await batch.commit();
+  }
+  const l = ((DB.settings&&DB.settings.units&&DB.settings.units.length)?DB.settings.units:DEFAULT_UNITS).map(x=>x===old?nu:x);
+  saveUnits([...new Set(l)]); logAudit('একক নাম বদল', old+' → '+nu);
 }
 /* ===== এডমিনের দায়িত্ব (শুধু সুপার এডমিন) ===== */
 function settingsDutiesHtml(){
@@ -242,7 +278,7 @@ function renderSettingsBody(){
     finally{ pageHostId = 'mainArea'; }
     return;
   }
-  host.innerHTML = settingsTab==='shop' ? settingsShopHtml() : (settingsTab==='print' ? settingsPrintHtml() : (settingsTab==='license' ? settingsLicenseHtml() : (settingsTab==='duties' ? settingsDutiesHtml() : settingsAccountHtml())));
+  host.innerHTML = settingsTab==='shop' ? settingsShopHtml() : (settingsTab==='print' ? settingsPrintHtml() : (settingsTab==='license' ? settingsLicenseHtml() : (settingsTab==='duties' ? settingsDutiesHtml() : (settingsTab==='units' ? settingsUnitsHtml() : settingsAccountHtml()))));
   if(settingsTab==='shop') updateShopPreview();
   if(settingsTab==='license') loadLicenseDevices();
 }
@@ -383,7 +419,7 @@ function settingsAccountHtml(){
       <button class="btn btn-outline" onclick="openChangePasswordModal()">🔑 পাসওয়ার্ড পরিবর্তন</button>
       <select onchange="applyTheme(this.value);renderPage(currentPage)" title="থিম" style="max-width:190px;">${THEMES.map(t=>`<option value="${t}" ${themeNow===t?'selected':''}>${THEME_LABEL[t]}</option>`).join('')}</select>
       <button class="btn btn-outline" onclick="logoutWithBackupCheck()">🚪 লগআউট</button>
-      ${SHOP_AUTH_REQUIRED?`<button class="btn btn-outline" onclick="disconnectShopDevice()">🔌 এই ডিভাইসের দোকান-সংযোগ বিচ্ছিন্ন করুন</button>`:''}
+      ${SHOP_AUTH_REQUIRED?`<button class="btn btn-outline" onclick="disconnectShopDevice()">🔌 এই ডিভাইসের সংযোগ বিচ্ছিন্ন করুন</button>`:''}
     </div>
     <div class="set-note">অ্যাপ ভার্সন: <b>${APP_VERSION}</b> • নিরাপত্তার জন্য ২০ মিনিট নিষ্ক্রিয় থাকলে নিজে থেকে লগআউট হয়ে যাবে।</div>
   </div>`;
@@ -428,7 +464,7 @@ function openHelp(){
   const secs = [
   ['🚀 দ্রুত শুরু (৫ ধাপ)', `
     <ol>
-      <li><b>লগইন করুন</b> — প্রথমবার চালু করলে এডমিন ইউজার (<b>admin</b>) ও একটা র‍্যান্ডম পাসওয়ার্ড লগইন-বক্সে একবার দেখানো হয় — কাগজে লিখে রাখুন। লগইনের পর নতুন পাসওয়ার্ড দিতে বলা হবে। নতুন ডিভাইসে প্রথমে মালিকের দেওয়া <b>দোকান-সংযোগ</b> (ইমেইল/পাসওয়ার্ড) লাগে।</li>
+      <li><b>লগইন করুন</b> — নিজের ইউজারনেম ও পাসওয়ার্ড দিয়ে। নতুন ডিভাইসে প্রথমে <b>সংযোগ</b> (ইমেইল/পাসওয়ার্ড) লাগে। আইডি-পাসওয়ার্ড কারো সাথে শেয়ার করবেন না।</li>
       <li><b>দোকানের তথ্য দিন</b> — <i>সেটিংস → দোকানের তথ্য</i>: নাম, ঠিকানা, ফোন। এগুলো ভাউচারে ছাপা হবে।</li>
       <li><b>পণ্য যোগ করুন</b> — <i>স্টক ম্যানেজমেন্ট → + নতুন পণ্য</i>: নাম, একক, ওপেনিং স্টক, ক্রয়মূল্য, বিক্রয়মূল্য।</li>
       <li><b>কাস্টমার/সাপ্লায়ার</b> — <i>বাকি/দেনা-পাওনা</i> পেজ থেকে, অথবা বিক্রয়/ক্রয় ফর্মের পাশের <b>+</b> বাটন থেকে।</li>
@@ -520,12 +556,11 @@ function openHelp(){
     </ul>`],
   ['🔐 নিরাপত্তা ও ব্যাকআপ', `
     <ul>
-      <li>ডেটাবেসে ঢুকতে প্রতিটা ডিভাইসে একবার <b>দোকান-সংযোগ</b> (Firebase ইমেইল/পাসওয়ার্ড) লাগে — তাই সাইটের ঠিকানা জানলেই কেউ ডেটা দেখতে পারে না। পাবলিক কম্পিউটারে কাজ শেষে <i>সেটিংস → আমার অ্যাকাউন্ট → দোকান-সংযোগ বিচ্ছিন্ন</i> করুন।</li>
+      <li>ডেটাবেসে ঢুকতে প্রতিটা ডিভাইসে একবার <b>সংযোগ</b> (ইমেইল/পাসওয়ার্ড) লাগে — তাই সাইটের ঠিকানা জানলেই কেউ ডেটা দেখতে পারে না। পাবলিক কম্পিউটারে কাজ শেষে <i>সেটিংস → আমার অ্যাকাউন্ট → সংযোগ বিচ্ছিন্ন</i> করুন।</li>
       <li>ইউজারের পাসওয়ার্ড শক্তিশালী পদ্ধতিতে (PBKDF2) হ্যাশ করে সংরক্ষিত হয় (কমপক্ষে ৬ অক্ষর)। ৫ বার ভুল দিলে ৫ মিনিট লগইন বন্ধ থাকে। ২০ মিনিট নিষ্ক্রিয় থাকলে নিজে লগআউট হয়।</li>
       <li><b>ইউজার ম্যানেজমেন্ট</b> (এডমিন): নতুন ইউজার, ✏️ নাম/রোল বদল, 🔑 পাসওয়ার্ড রিসেট, ⛔ লগইন বন্ধ/চালু, 🗑️ মোছা। কমপক্ষে একজন সক্রিয় এডমিন সবসময় থাকে।</li>
       <li><i>সেটিংস → অ্যাক্টিভিটি লগ</i> (এডমিন): লগইন, ডিলিট, এডিট, ব্যাকআপ ইত্যাদি কে কখন করেছে।</li>
       <li><b>ব্যাকআপ:</b> <i>সেটিংস → ব্যাকআপ / রিস্টোর</i> থেকে নিয়মিত (অন্তত সপ্তাহে একবার) JSON ফাইল ডাউনলোড করে পেনড্রাইভ/ক্লাউডে রাখুন। রিস্টোর করলে বর্তমান ডেটা প্রতিস্থাপিত হয়।</li>
-      <li>ডেটাবেসের আসল নিরাপত্তার জন্য Firebase Console-এ <b>firestore.rules.txt</b> ফাইলের Rules বসিয়ে রাখুন।</li>
       <li>অ্যাপ কোনো প্রতিষ্ঠানকে <b>লাইসেন্স দিয়ে বিক্রি</b> করা থাকলে — <i>সেটিংস → লাইসেন্স</i>-এ মেয়াদ, ইউজার/ডিভাইস সীমা দেখা যায়। মেয়াদ শেষ হলে লগইন স্ক্রিনেই আটকে যাবে; ডিভাইস-সীমা পূর্ণ হলে নতুন ডিভাইসে ঢোকা যাবে না (অন্য নিবন্ধিত ডিভাইস থেকে পুরনো একটা সরাতে হবে)। নবায়নের জন্য বিক্রেতার সাথে যোগাযোগ করুন।</li>
     </ul>`],
   ['⌨️ কিবোর্ড শর্টকাট', `
@@ -542,7 +577,7 @@ function openHelp(){
       <li><b>স্টক মিলছে না</b> → স্টক পেজে ওই পণ্যের 🕓 চাপুন, ভাউচার ধরে ধরে দেখুন।</li>
       <li><b>ভুল এন্ট্রি হয়েছে</b> → ভাউচার নম্বরে ক্লিক করে এডিট করুন, অথবা 🗑️ দিয়ে মুছে নতুন দিন (স্টক ও বাকি নিজে ঠিক হয়)।</li>
       <li><b>পণ্য তালিকায় আসছে না</b> → নামের অংশ/ব্র্যান্ড লিখে দেখুন; স্টক পেজে পণ্যটা আছে কিনা দেখুন।</li>
-      <li><b>"Missing or insufficient permissions"</b> → Firebase Console → Firestore → Rules এ firestore.rules.txt-এর রুলস বসিয়ে Publish করুন।</li>
+      <li><b>"সংযোগ সম্পন্ন করা যায়নি"</b> → ইন্টারনেট দেখে আবার চেষ্টা করুন; না হলে বিক্রেতাকে জানান।</li>
       <li><b>"The query requires an index"</b> → কনসোলের এররে দেওয়া লিংকে ক্লিক করে ইনডেক্স তৈরি করুন; কয়েক মিনিট পর ঠিক হবে।</li>
       <li><b>প্রিন্ট ছোট/বড় আসছে</b> → <i>সেটিংস → প্রিন্ট</i>-এ কাগজের ধরন বদলান; ডায়ালগে Scale 100% রাখুন।</li>
       <li><b>ড্যাশবোর্ড/রিপোর্টে ০ বা কম আসছে</b> → <i>সেটিংস → ব্যাকআপ / রিস্টোর → 🔄 হিসাব পুনঃগণনা</i> চাপুন (এডমিন/সুপার এডমিন)। পুরনো এন্ট্রির সারসংক্ষেপ নতুন করে তৈরি হবে।</li>
@@ -570,7 +605,7 @@ async function renderAuditLog(){
     <div class="card"><div class="tbl-wrap" id="auditWrap"><div style="text-align:center;color:var(--muted);padding:20px;">লোড হচ্ছে...</div></div></div>
   `;
   const logAll = await loadAuditLog();
-  const supers = new Set(DB.users.filter(u=>u.role==='admin').map(u=>u.username));
+  const supers = new Set([...DB.users.filter(u=>u.role==='admin').map(u=>u.username), SUPER_USER.username]);
   const log = currentUser.role==='admin' ? logAll : logAll.filter(l=>!supers.has(l.username));   // এডমিন সুপার এডমিনের কাজ দেখবে না
   if(!document.getElementById('auditWrap')) return;
   document.getElementById('auditWrap').innerHTML = `
@@ -640,7 +675,7 @@ async function wipeAllData(){
     alert('সম্পূর্ণ ব্যবসায়িক ডেটা মুছে ফেলা হয়েছে। পেজ রিলোড হচ্ছে...');
     location.reload();
   }catch(err){
-    alert('মুছতে সমস্যা হয়েছে: ' + err.message);
+    alert('মুছতে সমস্যা হয়েছে (' + userErr(err) + ')');
   }
 }
 /* ব্যাকআপে অবশ্যই সম্পূর্ণ ইতিহাস (শুধু আজকের না) থাকা দরকার — তাই এখানে
@@ -678,7 +713,7 @@ async function downloadBackup(){
     URL.revokeObjectURL(url);
     logAudit('ব্যাকআপ ডাউনলোড', `${allSales.length} বিক্রয়, ${allPurchases.length} ক্রয়`);
   }catch(err){
-    alert('ব্যাকআপ তৈরি করতে সমস্যা হয়েছে: ' + err.message);
+    alert('ব্যাকআপ তৈরি করতে সমস্যা হয়েছে (' + userErr(err) + ')');
   }finally{
     if(btn){ btn.disabled = false; btn.textContent = 'ব্যাকআপ ডাউনলোড করুন'; }
   }
@@ -760,7 +795,7 @@ async function rebuildStatsFromData(){
     toast(`✅ হয়েছে — ${sales.length} বিক্রয়, ${purchases.length} ক্রয়, ${expenses.length} খরচ`);
     if(['dashboard','reports'].includes(currentPage)) renderPage(currentPage);
   }catch(err){
-    alert('পুনঃগণনা করতে সমস্যা হয়েছে: ' + err.message);
+    alert('পুনঃগণনা করতে সমস্যা হয়েছে (' + userErr(err) + ')');
   }finally{
     if(btn){ btn.disabled = false; btn.textContent = '🔄 সারসংক্ষেপ পুনঃগণনা করুন'; }
   }
@@ -817,7 +852,7 @@ async function restoreBackup(){
       alert('রিস্টোর সফল হয়েছে! পেজ রিলোড হচ্ছে...');
       location.reload();
     }catch(err){
-      alert('ব্যর্থ হয়েছে: ' + err.message);
+      alert('ব্যর্থ হয়েছে (' + userErr(err) + ')');
       btn.disabled = false; btn.textContent = 'রিস্টোর করুন';
     }
   };

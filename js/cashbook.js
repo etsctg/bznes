@@ -117,7 +117,7 @@ async function loadAndDrawCashbook(){
   const askedDate = cbDate;
   try{ cbData = await loadCashbookData(askedDate); }
   catch(err){
-    if(host) host.innerHTML = `<div class="help-warn" style="font-size:13px;line-height:1.8;">⚠️ লোড করা যায়নি: ${esc(err.message||err)}<br>Firestore Rules-এ <b>erp_due_payments</b>, <b>erp_returns</b> ও <b>erp_cash_opening</b> এর অনুমতি আছে কিনা দেখুন (firestore.rules.txt)।</div>`;
+    if(host) host.innerHTML = `<div class="help-warn" style="font-size:13px;line-height:1.8;">⚠️ লোড করা যায়নি${DEBUG_UI?': '+esc(err.message||err):''}<br>পেজ রিফ্রেশ করে আবার চেষ্টা করুন; সমস্যা থাকলে বিক্রেতাকে জানান।</div>`;
     return;
   }
   if(cbDate !== askedDate || currentPage!=='cashbook') return;   // ততক্ষণে তারিখ/পেজ বদলে গেলে থামুন
@@ -157,7 +157,7 @@ async function pullPrevClosing(){
   const prev = prevDateStr(cbDate);
   toast('⏳ গতকালের হিসাব আনা হচ্ছে...');
   let d;
-  try{ d = await loadCashbookData(prev); }catch(err){ alert('গতকালের হিসাব আনা যায়নি: '+(err.message||err)); return; }
+  try{ d = await loadCashbookData(prev); }catch(err){ alert('গতকালের হিসাব আনা যায়নি ('+userErr(err)+')'); return; }
   if(d.opening==null){ alert(`${fmtDate(prev)}-এর শুরুর জেরও সেভ করা নেই, তাই চেইন করে সমাপনী বের করা যাচ্ছে না। ওই তারিখে গিয়ে আগে সেটা বসান, অথবা আজকেরটা হাতে লিখুন।`); return; }
   const t = cbTotals(d);
   const closing = r2(d.opening + t.inTotal - t.outTotal);

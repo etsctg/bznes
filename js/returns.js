@@ -221,7 +221,7 @@ let shareState = null;
 async function shareDoc(model){
   toast('⏳ ছবি তৈরি হচ্ছে...');
   let canvas;
-  try{ canvas = await renderReceiptCanvas(model); }catch(e){ alert('ছবি তৈরি করা যায়নি: '+e.message); return; }
+  try{ canvas = await renderReceiptCanvas(model); }catch(e){ alert('ছবি তৈরি করা যায়নি ('+userErr(e)+')'); return; }
   canvas.toBlob(blob=>{
     if(!blob){ alert('ছবি তৈরি করা যায়নি'); return; }
     if(shareState && shareState.url) URL.revokeObjectURL(shareState.url);

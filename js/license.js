@@ -54,7 +54,7 @@ async function activateLicenseKey(){
   try{ await fsDB.collection('erp_settings').doc('license').set({key, at:new Date().toISOString()}); }
   catch(e){
     try{ localStorage.setItem('erp_license_key', key); }catch(_){}
-    if(e && e.code==='permission-denied'){ say('⚠️ কী ঠিক আছে, তবে ডেটাবেসে সংরক্ষণ হয়নি — Firestore Rules/দোকান-ইমেইল সমস্যা। কী শুধু এই ডিভাইসে রাখা হলো; বিক্রেতাকে Rules ঠিক করতে বলুন।'); setTimeout(()=>location.reload(), 2500); return; }
+    if(e && e.code==='permission-denied'){ say('⚠️ কী ঠিক আছে, তবে সব ডিভাইসে সংরক্ষণ হয়নি — কী শুধু এই ডিভাইসে রাখা হলো; বিক্রেতাকে জানান।'); setTimeout(()=>location.reload(), 2500); return; }
   }
   say('✅ সক্রিয় হয়েছে — অ্যাপ রিলোড হচ্ছে...', true);
   setTimeout(()=>location.reload(), 700);
@@ -281,7 +281,7 @@ async function loadLicenseDevices(){
   const host = document.getElementById('licDevicesCard'); if(!host) return;
   let rows = [];
   try{ const snap = await fsDB.collection('erp_devices').orderBy('lastSeenAt','desc').get(); rows = snap.docs.map(d=>d.data()); }
-  catch(err){ host.innerHTML = `<h3>💻 নিবন্ধিত ডিভাইস</h3><div class="help-warn">লোড করা যায়নি: ${esc(err.message||err)}</div>`; return; }
+  catch(err){ host.innerHTML = `<h3>💻 নিবন্ধিত ডিভাইস</h3><div class="help-warn">লোড করা যায়নি (${esc(userErr(err))})</div>`; return; }
   const myId = getDeviceId();
   host.innerHTML = `<h3>💻 নিবন্ধিত ডিভাইস</h3><div class="tbl-wrap"><table>
     <tr><th>ডিভাইস</th><th>প্রথম ব্যবহার</th><th>সর্বশেষ ব্যবহার</th><th></th></tr>

@@ -177,7 +177,7 @@ function openScanner(onResult, opts){
   opts = opts||{};
   closeScanner();
   if(!window.isSecureContext && !/^(localhost|127\.0\.0\.1)$/.test(location.hostname)){
-    alert('ক্যামেরা চালাতে https:// ঠিকানা লাগে (GitHub Pages/Netlify-তে হোস্ট করলে স্বয়ংক্রিয়ভাবে https হয়)।'); return;
+    alert('ক্যামেরা চালাতে নিরাপদ (https://) ঠিকানা লাগে — বিক্রেতার সাথে যোগাযোগ করুন।'); return;
   }
   const ov = document.createElement('div'); ov.id = 'scanOverlay';
   ov.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.82);display:flex;align-items:center;justify-content:center;padding:12px;';

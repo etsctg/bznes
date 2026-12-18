@@ -209,7 +209,7 @@ function openPurchaseModal(editId){
       <div class="np-head"><b>➕ নতুন পণ্য যোগ</b><button type="button" class="il-remove" onclick="closeQuickProduct()" title="বন্ধ">✖</button></div>
       <div class="np-grid">
         <input id="np_name" class="np-full" placeholder="পণ্যের নাম *" title="পণ্যের নাম">
-        <input id="np_unit" placeholder="একক (কেজি/পিস)" title="প্রধান একক — স্টক এই এককে থাকবে" value="পিস">
+        <input id="np_unit" list="dlUnits" autocomplete="off" placeholder="একক (${unitPh()})" title="প্রধান একক — স্টক এই এককে থাকবে" value="পিস">
         <input id="np_low" type="number" inputmode="decimal" placeholder="লো-স্টক লিমিট" title="স্টক এর নিচে নামলে সতর্কতা" value="5">
         <input id="np_buy" type="number" inputmode="decimal" step="any" placeholder="ক্রয়মূল্য (প্রতি একক)" title="প্রতি প্রধান এককের ক্রয়মূল্য">
         <input id="np_sell" type="number" inputmode="decimal" step="any" placeholder="বিক্রয়মূল্য (প্রতি একক)" title="প্রতি প্রধান এককের বিক্রয়মূল্য" onkeydown="if(event.key==='Enter'){event.preventDefault();saveQuickProduct();}">
@@ -221,7 +221,7 @@ function openPurchaseModal(editId){
           <input id="np_size" placeholder="সাইজ/ওজন" title="সাইজ বা ওজন">
           <input id="np_color" placeholder="রং" title="রং (ঐচ্ছিক)">
           <input id="np_shelf" placeholder="শেলফ" title="শেলফ/তাক নম্বর">
-          <input id="np_alt" placeholder="বিকল্প একক (বস্তা)" title="ঐচ্ছিক — যেমন বস্তা">
+          <input id="np_alt" list="dlUnits" autocomplete="off" placeholder="বিকল্প একক" title="ঐচ্ছিক — যেমন বস্তা">
           <input id="np_factor" type="number" inputmode="decimal" step="any" placeholder="১ বিকল্প = কত?" title="১ বিকল্প একক = কত প্রধান একক">
         </div>
       </details>

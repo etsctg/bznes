@@ -64,7 +64,7 @@ function renderReports(){
 function repError(err){
   console.error('রিপোর্ট লোড ব্যর্থ:', err);
   const rb = document.getElementById('reportBody');
-  if(rb) rb.innerHTML = `<div class="help-warn" style="font-size:13px;line-height:1.8;">⚠️ রিপোর্ট লোড করা যায়নি: ${esc(err.message||err)}<br>Firestore Rules-এ সংশ্লিষ্ট কালেকশনের (erp_daystats, erp_stats, erp_sales, erp_purchases) অনুমতি আছে কিনা দেখুন (firestore.rules.txt), তারপর পেজ রিফ্রেশ করুন।</div>`;
+  if(rb) rb.innerHTML = `<div class="help-warn" style="font-size:13px;line-height:1.8;">⚠️ রিপোর্ট লোড করা যায়নি${DEBUG_UI?': '+esc(err.message||err):''}<br>পেজ রিফ্রেশ করে আবার চেষ্টা করুন; সমস্যা থাকলে বিক্রেতাকে জানান।</div>`;
 }
 function inRepRange(date){ return (!repRange.from || date>=repRange.from) && (!repRange.to || date<=repRange.to); }
 function setRepExport(name, head, rows, disp){ repExport = {name, head, rows, disp: disp||rows.map(r=>r.map(c=>typeof c==='number'?money(c):c))}; }

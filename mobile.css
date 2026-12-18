@@ -1,0 +1,69 @@
+/* =====================================================================
+   mobile.css — মোবাইল-অ্যাপের মতো অভিজ্ঞতা (৩.১৪)
+   • বড় ও পড়ার-যোগ্য লেখা (৩.১৩-এ ছোট করা ছিল), বড় টাচ-এরিয়া, ১৬px ইনপুট (আইফোনে অটো-জুম বন্ধ)
+   • নিচে ট্যাব-বার (হোম / বিক্রয় / ＋ / স্টক / আরও) — ডেস্কটপে দেখায় না
+   • কম লেখা: মোবাইলে ছোট বাটনে শুধু আইকন, পেজের সাবটাইটেল লুকানো
+   ===================================================================== */
+html{-webkit-tap-highlight-color:transparent;}
+button,.btn,.nav-item,.tb-btn,.set-tab,.icon-btn{touch-action:manipulation;}
+:focus-visible{outline:2px solid var(--teal-2);outline-offset:2px;}
+#bottomNav,#quickSheet{display:none;}
+
+@media(max-width:820px){
+  html,body{overscroll-behavior-y:none;}
+  body.in-app{padding-bottom:0;}
+  .fab-group{display:none !important;}                 /* নিচের ট্যাব-বারের ＋ বাটনই নতুন বিক্রয়/ক্রয় খোলে */
+  .main{padding:12px 12px calc(84px + env(safe-area-inset-bottom,0px));}
+
+  /* ---- নিচের ট্যাব-বার ---- */
+  #bottomNav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--panel);border-top:1px solid var(--line);
+    padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px));box-shadow:0 -4px 16px rgba(0,0,0,.18);align-items:flex-end;justify-content:space-around;}
+  #bottomNav .bn{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:52px;border:none;background:transparent;color:var(--muted);font:inherit;font-size:12px;font-weight:700;cursor:pointer;border-radius:12px;}
+  #bottomNav .bn .bi{font-size:21px;line-height:1;}
+  #bottomNav .bn.active{color:var(--teal-2);background:color-mix(in srgb,var(--teal-2) 14%,transparent);}
+  #bottomNav .bn-add{flex:0 0 62px;min-height:0;height:62px;margin-top:-26px;border-radius:50%;background:linear-gradient(135deg,var(--teal-2),var(--teal));color:#fff;box-shadow:0 6px 18px rgba(0,0,0,.35);border:4px solid var(--panel);}
+  #bottomNav .bn-add .bi{font-size:30px;font-weight:400;}
+  body.sheet-open #bottomNav{z-index:29;}
+
+  /* ＋ চাপলে নিচ থেকে উঠে আসা মেনু */
+  #quickSheet.show{display:flex;position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.5);align-items:flex-end;}
+  #quickSheet .qs{width:100%;background:var(--panel);border-radius:20px 20px 0 0;padding:14px 14px calc(18px + env(safe-area-inset-bottom,0px));display:grid;gap:10px;}
+  #quickSheet .qs button{display:flex;align-items:center;gap:14px;padding:16px;border-radius:14px;border:1px solid var(--line);background:var(--panel-2);color:var(--ink);font:inherit;font-size:17px;font-weight:800;cursor:pointer;}
+  #quickSheet .qs button .qi{font-size:26px;}
+  #quickSheet .qs .qs-cancel{justify-content:center;font-size:15px;font-weight:700;color:var(--muted);}
+
+  /* ---- ড্রয়ার (আরও) ---- */
+  .nav-item{font-size:16px;padding:14px 14px;}
+}
+
+@media(max-width:640px){
+  /* ---- লেখা: আগের ছোট মানগুলোর বদলে পড়ার-যোগ্য ---- */
+  body{font-size:15px;}
+  input,select,textarea{font-size:16px !important;}
+  .btn{padding:12px 16px;font-size:15px;min-height:46px;}
+  .small-btn{padding:9px 12px;font-size:14px;min-height:40px;border-radius:9px;}
+  .icon-btn{font-size:19px;padding:8px 10px;min-width:40px;min-height:40px;}
+  .toolbar input,.toolbar select{font-size:16px !important;padding:10px 11px;min-height:44px;}
+  .topbar h2{font-size:19px;}
+  .card{padding:14px;}
+  .card h3{font-size:16.5px;}
+  label{font-size:13.5px;}
+  td{font-size:14.5px;padding:12px 8px;}
+  th{font-size:12.5px;}
+  .pill{font-size:12.5px;padding:3px 10px;}
+  .stat-card{padding:12px 14px;}
+  .stat-card .val{font-size:21px;}
+  .stat-card .lbl{font-size:13px;}
+  .tb-chip{font-size:12.5px;}
+  .set-tab{font-size:14.5px;padding:11px 16px;}
+  .sum-line{font-size:15px;}
+  .entry-foot .btn,.modal-actions .btn{min-height:48px;}
+
+  /* ---- ক্লিন ভিউ: কম লেখা ---- */
+  .topbar .sub{display:none;}
+  .set-note{font-size:13px;}
+  .hint-ic,.fab-key{display:none;}
+  .small-btn .dc-tx{display:none;}                    /* ইমোজি-সহ ছোট বাটন: শুধু আইকন (টাচ করলে/ধরলে নাম) */
+  .small-btn .dc-ic{font-size:18px;}
+  .small-btn.dc{min-width:44px;padding:9px;}
+}

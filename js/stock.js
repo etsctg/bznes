@@ -91,7 +91,7 @@ async function openStockLedger(productId){
   if(!modalOpen()) return;
   const body = document.getElementById('stockLedgerBody');
   if(moves===null){
-    body.innerHTML = `<div style="color:var(--danger-text);font-size:13px;">হিস্টোরি লোড করা যায়নি। প্রথমবার এই ফিচার ব্যবহারের সময় Firestore-এ ইনডেক্স তৈরি হতে কিছুক্ষণ সময় লাগতে পারে — একটু পর আবার চেষ্টা করুন। (কনসোলে বিস্তারিত এরর দেখুন)</div>`;
+    body.innerHTML = `<div style="color:var(--danger-text);font-size:13px;">হিস্টোরি লোড করা যায়নি — একটু পর আবার চেষ্টা করুন।</div>`;
     return;
   }
   if(!moves.length){ body.innerHTML = `<div style="color:var(--muted);font-size:13px;">এই পণ্যের জন্য এখনো কোনো লেনদেন রেকর্ড হয়নি (পুরনো এন্ট্রি এই ফিচার চালুর আগের হলে দেখা নাও যেতে পারে)।</div>`; return; }
@@ -133,11 +133,11 @@ function openProductModal(id){
         <div><label>শেলফ</label><input id="pf_shelf" value="${p?esc(p.shelf||''):''}" placeholder="যেমন: A3"></div>
       </div>
       <div class="form-row">
-        <div><label>প্রধান একক ${hintIc('স্টক ও সব হিসাব এই এককে থাকে — যেমন কেজি, পিস, লিটার।')}</label><input id="pf_unit" value="${p?esc(p.unit):'পিস'}" placeholder="কেজি / পিস"></div>
+        <div><label>প্রধান একক ${hintIc('স্টক ও সব হিসাব এই এককে থাকে — যেমন কেজি, পিস, লিটার।')}</label><input id="pf_unit" list="dlUnits" autocomplete="off" value="${p?esc(p.unit):'পিস'}" placeholder="${unitPh()}"></div>
         <div><label>${p?'বর্তমান স্টক':'ওপেনিং স্টক'} ${hintIc('এখন দোকানে এই পণ্য কতটা আছে (প্রধান এককে)। পরে ক্রয়-বিক্রয়ে নিজে বাড়বে/কমবে।', true)}</label><input id="pf_stock" type="number" inputmode="decimal" step="any" value="${p?p.stock:0}" placeholder="০"></div>
       </div>
       <div class="form-row">
-        <div><label>বিকল্প একক ${hintIc('ঐচ্ছিক। যেমন বস্তা — ক্রয়/বিক্রয়ে এই এককেও লেখা যাবে। শুধু এক এককে কাজ হলে খালি রাখুন।')}</label><input id="pf_altUnit" value="${p?esc(p.altUnit||''):''}" placeholder="বস্তা / কার্টন"></div>
+        <div><label>বিকল্প একক ${hintIc('ঐচ্ছিক। যেমন বস্তা — ক্রয়/বিক্রয়ে এই এককেও লেখা যাবে। শুধু এক এককে কাজ হলে খালি রাখুন।')}</label><input id="pf_altUnit" list="dlUnits" autocomplete="off" value="${p?esc(p.altUnit||''):''}" placeholder="বস্তা / কার্টন"></div>
         <div><label>১ বিকল্প = কত? ${hintIc('১ বিকল্প একক = কত প্রধান একক। যেমন ১ বস্তা = ৫০ কেজি হলে ৫০ লিখুন।', true)}</label><input id="pf_factor" type="number" inputmode="decimal" step="any" min="0" value="${p&&p.factor?p.factor:''}" placeholder="যেমন ৫০"></div>
       </div>
       <div class="form-row">

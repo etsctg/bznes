@@ -85,6 +85,12 @@ function refNo(prefix, id){
    ঠিক বোঝা যায় কয়টা এন্ট্রি এখনো সার্ভারে সিঙ্ক হওয়ার অপেক্ষায় আছে, এবং
    ইন্টারনেট ফিরলে সেগুলো স্বয়ংক্রিয়ভাবে সিঙ্ক হয়ে গেলে ব্যাজে তা দেখানো যায়। */
 let pendingWriteCount = 0;
+/* ব্যবহারকারীকে কাঁচা সার্ভার/ডেটাবেস এরর-বার্তা না দেখিয়ে শুধু ছোট কোড দেখায় (ডিবাগ মোডে পুরো বার্তা) */
+function userErr(e){
+  if(typeof DEBUG_UI!=='undefined' && DEBUG_UI) return (e && e.message) || String(e);
+  const c = (e && e.code) ? String(e.code).replace('auth/','').slice(0,28) : '';
+  return c ? 'কোড: '+c : 'অজানা সমস্যা';
+}
 function fireWrite(promise, label){
   pendingWriteCount++;
   updateConnBadge();
@@ -95,7 +101,7 @@ function fireWrite(promise, label){
     pendingWriteCount = Math.max(0, pendingWriteCount-1);
     updateConnBadge();
     console.error(label, err);
-    alert(`⚠️ "${label}" সিঙ্ক করতে সমস্যা হয়েছে: ${err.message}\nইন্টারনেট সংযোগ থাকলে এটা এমনিতেই আবার চেষ্টা করবে।`);
+    alert(`⚠️ "${label}" সিঙ্ক করতে সমস্যা হয়েছে (${userErr(err)})\nইন্টারনেট সংযোগ থাকলে এটা এমনিতেই আবার চেষ্টা করবে।`);
   });
 }
 
@@ -121,7 +127,7 @@ async function loadAuditLog(){
 
 /* সেটিংস ফর্মে লেখার সময় ব্যাকগ্রাউন্ডে ডেটা বদলালে পেজ রিফ্রেশ হয়ে লেখা হারিয়ে যাওয়া ঠেকাতে */
 function syncSessionWithUsers(){
-  if(!currentUser) return;
+  if(!currentUser || currentUser.virtual) return;
   const u = DB.users.find(x=>x.id===currentUser.id);
   if(!u || u.disabled){
     setTimeout(()=>{ if(currentUser){ alert('আপনার অ্যাকাউন্টটি বন্ধ বা মুছে ফেলা হয়েছে। লগআউট করা হচ্ছে।'); logout('অ্যাকাউন্ট বন্ধ'); } }, 0);
@@ -173,6 +179,7 @@ function listenDoc(collName, docId, key){
     fsDB.collection(collName).doc(docId).onSnapshot(snap=>{
       if(snap.exists) DB[key] = {...DB[key], ...snap.data()};
       if(key==='settings'){ try{ applyBrand(); }catch(e){} }
+      if(key==='settings' || key==='products'){ try{ refreshUnitList(); }catch(e){} }
       if(firstLoad){ firstLoad = false; resolve(); }
       else if(currentUser && !modalOpen() && !skipRerenderWhileEditing()){ renderPage(currentPage); }
     }, err=>{
@@ -288,10 +295,12 @@ async function loadDayStatsRange(from, to){
 
 async function seedDefaults(){
   const batch = fsDB.batch();
-  const adminPass = genPassword();     // র‍্যান্ডম প্রাথমিক পাসওয়ার্ড — সোর্স-কোডে কোনো ডিফল্ট পাসওয়ার্ড নেই
-  const adminHash = await makePasswordRecord('admin', adminPass);
+  /* ডিফল্ট অ্যাকাউন্ট: admin / admin123 (এডমিন; প্রথম লগইনে বদলাতে বলা হয়)। সুপার এডমিন (sadmin) ডেটাবেসে থাকে না —
+     তার পাসওয়ার্ড সার্ভারের অ্যাকাউন্ট-ব্যবস্থায়। SUPERADMIN_EMAIL সেট না থাকলে অ্যাপ অচল না হতে admin-কেই সুপার এডমিন রোলে বানানো হয়। */
+  const adminHash = await makePasswordRecord('admin', 'admin123');
+  const hasSuper = typeof SUPERADMIN_EMAIL!=='undefined' && !!SUPERADMIN_EMAIL;
   batch.set(fsDB.collection('erp_users').doc('1'),
-    {id:1, username:'admin', password:adminHash, role:'admin', name:'প্রধান এডমিন', mustChange:true});
+    {id:1, username:'admin', password:adminHash, role: hasSuper ? 'director' : 'admin', name: hasSuper ? 'এডমিন' : 'সুপার এডমিন', mustChange:true});
   batch.set(fsDB.collection('erp_products').doc('1'),
     {id:1, name:'চাল (৫০ কেজি বস্তা)', unit:'বস্তা', buyPrice:2500, sellPrice:2700, stock:20, lowStock:5,
      brand:'নমুনা কোম্পানি', size:'৫০ কেজি', color:'', shelf:'A1'});
@@ -303,7 +312,32 @@ async function seedDefaults(){
   batch.set(fsDB.collection('erp_settings').doc('business'), {shopName:'ব্যবসা ম্যানেজার', address:'', phone:'', footer:'ধন্যবাদান্তে, আপনার ব্যবসা প্রতিষ্ঠান।', paperSize:'a4'});
   batch.set(fsDB.collection('erp_stats').doc('alltime'), {totalSales:0, totalPurchase:0, totalExpense:0, totalCogs:0, salesCount:0, purchaseCount:0});
   await batch.commit();
-  return {user:'admin', pass:adminPass};
+  return {user:'admin', pass:'admin123'};
+}
+/* ৩.১৫-তে ডেটাবেসে বসানো sadmin-এর পাসওয়ার্ড-হ্যাশ ডকুমেন্ট একবার মুছে ফেলা (এখন sadmin-এর পাসওয়ার্ড ডেটাবেসে থাকে না) */
+async function removeLegacySuperDoc(){
+  try{
+    const flag = await fsDB.collection('erp_settings').doc('superCleanup').get();
+    if(flag.exists) return;
+    const ex = await fsDB.collection('erp_users').where('username','==','sadmin').get();
+    const batch = fsDB.batch();
+    ex.forEach(d=>batch.delete(d.ref));
+    batch.set(fsDB.collection('erp_settings').doc('superCleanup'), {at:new Date().toISOString()});
+    await batch.commit();
+  }catch(e){ console.warn('পুরনো সুপার-ডকুমেন্ট পরিষ্কার হয়নি:', e); }
+}
+/* ===== সুপার এডমিন লগইন: ডেটাবেসে কোনো হ্যাশ নেই — সার্ভারের অ্যাকাউন্ট-ব্যবস্থা পাসওয়ার্ড যাচাই করে (ভুল চেষ্টার সীমা সহ) ===== */
+const SUPER_USER = {id:-1, username:'sadmin', name:'সুপার এডমিন', role:'admin', virtual:true};
+function superLoginEnabled(){ return typeof SUPERADMIN_EMAIL!=='undefined' && !!SUPERADMIN_EMAIL; }
+async function superAuthCheck(pass){
+  try{
+    let app; try{ app = firebase.app('superAuth'); }catch(e){ app = firebase.initializeApp(firebaseConfig, 'superAuth'); }
+    const a = app.auth();
+    try{ await a.setPersistence(firebase.auth.Auth.Persistence.NONE); }catch(e){}
+    await a.signInWithEmailAndPassword(SUPERADMIN_EMAIL, pass);
+    await a.signOut();                       // শুধু পাসওয়ার্ড যাচাই; এই সেশন রাখা হয় না
+    return {ok:true};
+  }catch(e){ return {ok:false, code:(e&&e.code)||''}; }
 }
 
 /* ================= AUTH (লগইন লক-আউট সহ) =================
@@ -339,6 +373,19 @@ async function doLogin(){
   const lockedFor = checkLoginLock(u);
   if(lockedFor > 0){
     errEl.textContent = `অনেকবার ভুল দেওয়া হয়েছে — ${Math.ceil(lockedFor/60)} মিনিট পর আবার চেষ্টা করুন।`;
+    return;
+  }
+  if(superLoginEnabled() && u.toLowerCase()===String(SUPERADMIN_USERNAME).toLowerCase()){
+    const r = await superAuthCheck(p);
+    if(!r.ok){
+      registerFailedLogin(u);
+      errEl.textContent = r.code==='auth/network-request-failed' ? 'ইন্টারনেট সংযোগ লাগবে' : (r.code==='auth/too-many-requests' ? 'অনেকবার ভুল চেষ্টা — কিছুক্ষণ পর আবার চেষ্টা করুন' : 'ভুল ইউজারনেম বা পাসওয়ার্ড!');
+      return;
+    }
+    clearLoginLock(u);
+    currentUser = {...SUPER_USER};
+    sessionStorage.setItem('erp_session_user', 'super');
+    enterApp();
     return;
   }
   const cand = DB.users.find(x=>x.username===u);
@@ -397,7 +444,8 @@ function clearInactivityTimer(){ clearTimeout(inactivityTimer); }
 });
 function tryAutoLogin(){
   const id = sessionStorage.getItem('erp_session_user');
-  if(id){
+  if(id==='super' && superLoginEnabled()){ currentUser = {...SUPER_USER}; enterApp(); return; }
+  if(id && id!=='super'){
     const u = DB.users.find(x=>x.id==id);
     if(u && !u.disabled){ currentUser = u; enterApp(); return; }
   }
@@ -424,7 +472,7 @@ function syncTopbar(){
 let statsStale = false;
 let pageHostId = 'mainArea';
 function pageHost(){ return document.getElementById(pageHostId) || document.getElementById('mainArea'); }
-const APP_VERSION = '3.13.0';
+const APP_VERSION = '3.17.0';
 (function(){ const e=document.getElementById('appVerTxt'); if(e) e.textContent = APP_VERSION; })();
 const ROLE_LEVEL = {user:1, manager:2, director:3, admin:4};
 function hasAccess(minRole){ return ROLE_LEVEL[currentUser.role] >= ROLE_LEVEL[minRole]; }
@@ -443,7 +491,21 @@ const PAGES = [
 /* রোলের ভেতরের কী (admin/director) আগের মতোই — শুধু দেখানোর নাম বদলেছে: admin = সুপার এডমিন, director = এডমিন */
 const ROLE_NAME_BN = {user:'ইউজার', manager:'ম্যানেজার', director:'এডমিন', admin:'সুপার এডমিন'};
 /* এডমিন (director) রোলের দায়িত্ব — সুপার এডমিন সেটিংস → "এডমিনের দায়িত্ব" থেকে টিকমার্ক দিয়ে ঠিক করেন */
+/* ===== এককের তালিকা (সেটিংস → একক) — পণ্যের একক/বিকল্প একক ঘরে সাজেশন হিসেবে আসে; নিজে অন্য কিছু লিখলেও চলে ===== */
+const DEFAULT_UNITS = ['পিস','কেজি','গ্রাম','লিটার','মিলি','মিটার','ফুট','গজ','ডজন','জোড়া','প্যাকেট','কার্টন','বস্তা','বক্স','ক্যান','বোতল','বান্ডিল','সেট'];
+function unitList(){
+  const base = (DB.settings && Array.isArray(DB.settings.units) && DB.settings.units.length) ? DB.settings.units : DEFAULT_UNITS;
+  const used = []; (DB.products||[]).forEach(p=>{ if(p.unit) used.push(p.unit); if(p.altUnit) used.push(p.altUnit); });
+  return [...new Set([...base, ...used])];
+}
+function unitPh(){ const l = (DB.settings && Array.isArray(DB.settings.units) && DB.settings.units.length) ? DB.settings.units : DEFAULT_UNITS; return l.slice(0,2).join(' / '); }
+function refreshUnitList(){
+  let dl = document.getElementById('dlUnits');
+  if(!dl){ dl = document.createElement('datalist'); dl.id = 'dlUnits'; document.body.appendChild(dl); }
+  dl.innerHTML = unitList().map(u=>`<option value="${esc(u)}">`).join('');
+}
 const ADMIN_PERM_DEFS = [
+  {k:'units',         label:'এককের তালিকা পরিবর্তন',               hint:'পিস/কেজি/লিটার… যোগ, নাম বদল, বাদ দেওয়া',                                        def:true},
   {k:'users',         label:'ইউজার ম্যানেজমেন্ট',                 hint:'নতুন ইউজার, রোল বদল, পাসওয়ার্ড রিসেট, লগইন বন্ধ/মোছা — সুপার এডমিন বাদে সবার',   def:true},
   {k:'backup',        label:'ব্যাকআপ ডাউনলোড ও হিসাব পুনঃগণনা',   hint:'রিস্টোর ও সম্পূর্ণ ডেটা মোছা সবসময় শুধু সুপার এডমিন',                         def:true},
   {k:'log',           label:'অ্যাক্টিভিটি লগ দেখা',                hint:'সুপার এডমিনের নিজের কাজ এডমিনের লগে দেখায় না',                                 def:true},
@@ -462,6 +524,7 @@ function can(perm){
 /* সুপার এডমিনের নাম/কাজ অন্য কোনো রোলের কাছে দেখানো হয় না (ভাউচারের "এন্ট্রি করেছেন", রসিদের "গ্রহণ করেছেন", স্টক-হিস্টোরি ইত্যাদিতে) */
 function maskUser(name){
   if(!name || !currentUser || currentUser.role==='admin') return name||'';
+  if(name===SUPER_USER.name) return '';
   return DB.users.some(u=>u.role==='admin' && u.name===name) ? '' : name;
 }
 function canViewPage(p){ return p.key==='reports' && currentUser.role==='director' ? can('reports') : hasAccess(p.minView); }
@@ -477,7 +540,7 @@ function enterApp(){
   resetInactivityTimer();
   document.body.classList.add('in-app');
   try{ syncTopbar(); if(hasAccess('director')) checkStatsHealth(); }catch(e){}
-  try{ updateLicenseChip(); applyBrand(); }catch(e){}
+  try{ updateLicenseChip(); applyBrand(); buildBottomNav(); }catch(e){}
   document.getElementById('fabSale').classList.remove('hidden');
   document.getElementById('fabPurchase').classList.toggle('hidden', !hasAccess('manager'));
   positionFab();
@@ -505,6 +568,7 @@ function buildNav(){
   });
 }
 function setActiveNav(key){
+  try{ syncBottomNav(key); }catch(e){}
   document.querySelectorAll('.nav-item').forEach(el=>el.classList.remove('active'));
   const el = document.getElementById('nav-'+key);
   if(el) el.classList.add('active');

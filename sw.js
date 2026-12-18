@@ -5,10 +5,11 @@
    ঠিকভাবে খোলে। মনে রাখবেন: ডেটা (Firebase Firestore) সিঙ্ক করতে এখনও
    ইন্টারনেট লাগে — শুধু নতুন এন্ট্রি অফলাইনে লোকালি জমা থাকে, পরে সিঙ্ক হয়। */
 
-const CACHE_NAME = 'business-erp-shell-v22';
+const CACHE_NAME = 'business-erp-shell-v26';
 const SHELL_FILES = [
   './index.html',
   './style.css',
+  './mobile.css',
   './theme-xp.css',
   './config.js',
   './lib/JsBarcode.code128.min.js',
@@ -28,6 +29,8 @@ const SHELL_FILES = [
   './js/returns.js',
   './js/barcode.js',
   './js/holds.js',
+  './js/mobile.js',
+  './js/tips.js',
   './js/purchase-extra.js',
   './js/boot.js',
   './manifest.json',

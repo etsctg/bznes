@@ -598,3 +598,9 @@ body.in-app .fab-group{display:flex;}
 .hold-chip{display:inline-flex;gap:8px;align-items:center;background:var(--panel-2);border:1px solid var(--line);border-radius:14px;padding:3px 10px;}
 .hold-chip a{cursor:pointer;color:var(--ink);}
 .hold-chip a:hover{color:var(--teal-2);}
+
+/* ক্লিন স্ক্রিন: সংকুচিত নোটের "?" আইকন — বড় টিপস-বক্স */
+.cn-hint{margin-left:0;}
+.cn-hint::after{max-width:min(380px,82vw);white-space:normal;font-size:12.5px;line-height:1.6;}
+.set-note.cn,.sub.cn{display:inline-block;}
+.topbar h2 + .sub.cn{display:inline-block;vertical-align:middle;margin-left:6px;}

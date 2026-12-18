@@ -249,3 +249,11 @@ html[data-theme^="xp"] .stat-card.pink{border-top-color:#c2418f;}   html[data-th
 html[data-theme^="xp"] .stat-card.purple{border-top-color:#6a4fc4;} html[data-theme^="xp"] .stat-card.purple .val{color:#4d36a0;} html[data-theme^="xp"] .stat-card.purple .ic{background:#e4dcf7;}
 html[data-theme^="xp"] .stat-card.indigo{border-top-color:#17a2b8;} html[data-theme^="xp"] .stat-card.indigo .val{color:#0e7a8c;} html[data-theme^="xp"] .stat-card.indigo .ic{background:#d3eef3;}
 }
+@media screen{
+html[data-theme^="xp"] #bottomNav{background:var(--xp-navbody);border-top:2px solid var(--xp-win-border);box-shadow:none;}
+html[data-theme^="xp"] #bottomNav .bn{border-radius:2px;color:var(--xp-accent);}
+html[data-theme^="xp"] #bottomNav .bn.active{background:var(--xp-select);color:#fff;}
+html[data-theme^="xp"] #bottomNav .bn-add{border-radius:50%;background:linear-gradient(180deg,#5d97f0,#2a5fc4 55%,#1d49a3);color:#fff;border:3px solid var(--xp-navbody);}
+html[data-theme^="xp"] #quickSheet .qs{background:var(--xp-face);border-top:2px solid var(--xp-win-border);}
+html[data-theme^="xp"] #quickSheet .qs button{border-radius:3px;background:linear-gradient(180deg,#fff,#ece9d8);border:1px solid #003c74;color:#000;}
+}
