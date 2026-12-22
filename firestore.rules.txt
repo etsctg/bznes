@@ -1,0 +1,144 @@
+═══════════════════════════════════════════════════════════════════
+ ব্যবসা ম্যানেজার — Firestore Security Rules (ভার্সন ৩.৭ — নিরাপদ মোড + ঐচ্ছিক লাইসেন্স-গেট)
+═══════════════════════════════════════════════════════════════════
+
+🆕 ৩.৫: বিক্রয় ফেরতের জন্য "erp_returns" যোগ হয়েছে।
+🆕 ৩.৬: ক্যাশবুকের জন্য "erp_cash_opening" (দৈনিক শুরুর জের) যোগ হয়েছে।
+🆕 ৩.৮: ক্রয় ফেরতের জন্য "erp_purchase_returns" যোগ হয়েছে। ৩.৯: লাইসেন্স এখন সাইন-করা কী দিয়ে (Rules-এ কিছু লাগে না)।
+🆕 ৩.৭: অন্য প্রতিষ্ঠানকে লাইসেন্স দিয়ে বিক্রি করার জন্য ঐচ্ছিক "erp_license" ও
+"erp_devices" কালেকশন যোগ হয়েছে — erp_license/current ডকুমেন্ট তৈরি করলে তবেই
+মেয়াদ/ডিভাইস-সীমা সক্রিয় হয় (না করলে আগের মতোই সীমাহীন চলবে, এই Rules পুরোপুরি
+ব্যাকওয়ার্ড-কম্প্যাটিবল)। বিস্তারিত: LICENSING_SETUP.txt।
+Rules আবার পেস্ট করে Publish না করলে এই অংশগুলো সংরক্ষণ হবে না ("Missing or insufficient
+permissions" আসবে)।
+
+⚠️ এই Rules পাবলিশ করার আগে SECURITY_SETUP.txt-এর ধাপ ১–৩ শেষ করুন
+(Email/Password চালু করা, "দোকান-সংযোগ" ইউজার বানানো, আর নতুন অ্যাপে সেই
+ইউজার দিয়ে লগইন করে দেখা)। নাহলে এই Rules পাবলিশ করামাত্র পুরনো অ্যাপ
+ডেটা পড়তে পারবে না।
+
+কী বদলাচ্ছে:
+  আগে  → যেকোনো "বেনামী (anonymous)" সেশনই ডেটা পড়তে/লিখতে পারত।
+         সাইট সার্বজনীন হলে অচেনা যে কেউ আপনার ডেটাবেস নিতে পারত।
+  এখন → শুধু Email/Password দিয়ে সাইন-ইন করা ডিভাইস (দোকান-সংযোগ) পারবে।
+         বেনামী সেশন সম্পূর্ণ বন্ধ। অডিট লগ শুধু যোগ করা যাবে, বদলানো/মোছা যাবে না।
+
+কীভাবে বসাবেন:
+  Firebase Console → Firestore Database → Rules ট্যাব → নিচের কোড পেস্ট → Publish
+
+───────────────────────────────────────────────────────────────────
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---- লাইসেন্স (ঐচ্ছিক — erp_license/current ডকুমেন্ট না থাকলে unrestricted) ----
+    function licenseDoc() { return get(/databases/$(database)/documents/erp_license/current); }
+    function licenseOk() {
+      return !exists(/databases/$(database)/documents/erp_license/current)
+          || (licenseDoc().data.status == 'active' && licenseDoc().data.expiryAt > request.time);
+    }
+    // শুধু "দোকান-সংযোগ" (Email/Password) দিয়ে সাইন-ইন করা ডিভাইস — বেনামী সেশন নয় — এবং লাইসেন্স সক্রিয় থাকতে হবে
+    // ⚠️ ৩.৮ নিরাপত্তা-শক্তিশালীকরণ: শুধু "দোকান-সংযোগ" ইমেইলগুলোকেই ঢুকতে দেওয়া হয় (allow-list)।
+    // আগে যেকোনো Email/Password-সাইন-ইন করা অ্যাকাউন্টই চলত — Firebase-এ অ্যাকাউন্ট-তৈরি (sign-up) খোলা থাকলে
+    // কনফিগ জানা যে কেউ নিজে অ্যাকাউন্ট বানিয়ে ডেটাবেসে ঢুকে যেতে পারত। এখন ক্লায়েন্টের সংযোগ-ইমেইল নিচের তালিকায় লিখুন।
+    function shopEmails() { return ['SHOP_EMAIL@example.com']; }   // <-- সব ছোট হাতের অক্ষরে ক্লায়েন্টের "দোকান-সংযোগ" ইমেইল (একাধিক হলে কমা দিয়ে: 'a@x.com','b@x.com')
+    function shopSignedIn() {
+      return request.auth != null
+          && request.auth.token.firebase.sign_in_provider != 'anonymous'
+          && request.auth.token.email.lower() in shopEmails();
+      // ৩.৯.২: লাইসেন্স-মেয়াদ এখন অ্যাপের ভেতরে সাইন-করা কী দিয়ে যাচাই হয়। আগে এখানে erp_license/current-এর মেয়াদও দেখা হতো —
+      // পুরনো ট্রায়ালের মেয়াদ-শেষ/অসম্পূর্ণ ডকুমেন্ট থাকলে সব অনুমতি বন্ধ হয়ে "Missing or insufficient permissions" আসত।
+    }
+
+    match /erp_products/{docId}      { allow read, write: if shopSignedIn(); }
+    match /erp_customers/{docId}     { allow read, write: if shopSignedIn(); }
+    match /erp_suppliers/{docId}     { allow read, write: if shopSignedIn(); }
+    match /erp_sales/{docId}         { allow read, write: if shopSignedIn(); }
+    match /erp_purchases/{docId}     { allow read, write: if shopSignedIn(); }
+    match /erp_expenses/{docId}      { allow read, write: if shopSignedIn(); }
+    match /erp_settings/{docId}      { allow read: if shopSignedIn(); allow write: if shopSignedIn() && docId != 'trial'; }
+    // ৩.১০: অটো ১৫ দিনের ট্রায়াল — শুধু একবার তৈরি করা যায় (সার্ভারের সময় সহ); এডিট/মোছা নিষিদ্ধ
+    match /erp_settings/trial        { allow read: if shopSignedIn(); allow create: if shopSignedIn() && request.resource.data.startedAt == request.time; }
+    match /erp_stats/{docId}         { allow read, write: if shopSignedIn(); }
+    match /erp_daystats/{docId}      { allow read, write: if shopSignedIn(); }
+    match /erp_stock_moves/{docId}   { allow read, write: if shopSignedIn(); }
+    match /erp_due_payments/{docId}  { allow read, write: if shopSignedIn(); }
+    match /erp_returns/{docId}       { allow read, write: if shopSignedIn(); }
+    match /erp_purchase_returns/{docId} { allow read, write: if shopSignedIn(); }   // ৩.৮: ক্রয় ফেরত
+    match /erp_cash_opening/{docId}  { allow read, write: if shopSignedIn(); }
+
+    // ৩.১৯: স্টক-লেজার — যোগ করা যায়; বদলানো যায় না (ডাবল-প্রয়োগ আটকায়: একই ID আবার set করলে update ধরা পড়ে ও ব্যর্থ হয়)।
+    // মোছা অনুমোদিত শুধু ব্যাকআপ-রিস্টোর ও মাইগ্রেশন-রোলব্যাকের জন্য (UI-তে সুপার এডমিন-সীমিত)।
+    match /erp_stock_ledger/{docId} {
+      allow read: if shopSignedIn();
+      allow create: if shopSignedIn()
+        && request.resource.data.id == docId
+        && request.resource.data.type in ['opening','purchase','purchase_return','sale','sale_return','damage','adjustment','cutting','remnant_creation','remnant_sale','void']
+        && request.resource.data.baseQty is number && request.resource.data.baseQty > 0
+        && request.resource.data.stockIn is number && request.resource.data.stockOut is number
+        && request.resource.data.stockIn >= 0 && request.resource.data.stockOut >= 0;
+      allow update: if false;
+      allow delete: if shopSignedIn();
+    }
+    // ৩.১৯ ধাপ ৩: লট (শেড/ব্যাচ), রেমন্যান্ট, কাটিং
+    match /erp_product_lots/{docId} { allow read, write: if shopSignedIn(); }
+    match /erp_remnants/{docId}     { allow read, write: if shopSignedIn(); }
+    match /erp_cutting/{docId}      { allow read, write: if shopSignedIn(); }
+    // ৩.১৯ ধাপ ৪: ড্যামেজ ও স্টক অ্যাডজাস্টমেন্ট (যোগ করা যায়; বদলানো যায় না — সংশোধন নতুন এন্ট্রি দিয়ে)
+    match /erp_damage/{docId}            { allow read: if shopSignedIn(); allow create: if shopSignedIn(); allow update: if false; allow delete: if shopSignedIn(); }
+    match /erp_stock_adjustments/{docId} { allow read: if shopSignedIn(); allow create: if shopSignedIn(); allow update: if false; allow delete: if shopSignedIn(); }
+    // ঐচ্ছিক সুরক্ষা (সক্রিয় নয়): পণ্যের স্টক ঋণাত্মক হওয়া আটকাতে erp_products-এর rule-এ যোগ করা যায়:
+    //   allow update: if shopSignedIn() && (!('stock' in request.resource.data) || request.resource.data.stock >= 0);
+    // ⚠️ আগে নিশ্চিত করুন কোনো পণ্যের স্টক এখন ঋণাত্মক নেই এবং ক্রয়-এডিট/রিভার্স কখনো ঋণাত্মক করে না — নইলে ওই লেনদেন ব্যর্থ হবে।
+
+    // ইউজার: সীমা থাকলে (erp_license.maxUsers) সর্বোচ্চ সংখ্যার বেশি নতুন সক্রিয় ইউজার তৈরি হবে না
+    match /erp_users/{docId} {
+      allow read, update, delete: if shopSignedIn();
+      allow create: if shopSignedIn() && (
+        !exists(/databases/$(database)/documents/erp_license/current)
+        || licenseDoc().data.maxUsers == null
+        || (licenseDoc().data.activeUserCount == null ? 0 : licenseDoc().data.activeUserCount) < licenseDoc().data.maxUsers
+      );
+    }
+
+    // লাইসেন্স ডকুমেন্ট: শুধু বিক্রেতা Firebase Console থেকে (Rules বাইপাস করে) তৈরি/এডিট করেন।
+    // ক্লায়েন্ট অ্যাপ শুধু পড়তে পারে, এবং activeUserCount/activeDeviceCount — শুধু এই দুই
+    // ফিল্ড — আপডেট করতে পারে (মেয়াদ, সর্বোচ্চ সংখ্যা, status বদলাতে পারে না)।
+    // read-এ licenseOk() নেই যাতে মেয়াদ শেষ হওয়া ক্লায়েন্টও কারণ/মেয়াদ দেখতে পারে।
+    match /erp_license/{docId} {
+      allow read: if request.auth != null && request.auth.token.firebase.sign_in_provider != 'anonymous' && request.auth.token.email in shopEmails();
+      allow update: if shopSignedIn()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['activeUserCount','activeDeviceCount']);
+      allow create, delete: if false;
+    }
+    // নিবন্ধিত ডিভাইস: সীমা এখানে app+counter দিয়ে প্রয়োগ হয় (ensureDeviceRegistered)
+    match /erp_devices/{docId} {
+      allow read, create, update, delete: if shopSignedIn();
+    }
+
+    // অডিট লগ: যোগ ও পড়া যাবে, কেউ বদলাতে/মুছতে পারবে না
+    match /erp_audit_log/{docId} {
+      allow read, create: if shopSignedIn();
+      allow update, delete: if false;
+    }
+
+    // বাকি সবকিছু বন্ধ
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
+───────────────────────────────────────────────────────────────────
+
+এই Rules কী পারে না (সৎ সীমাবদ্ধতা):
+  দোকান-সংযোগ একটাই অ্যাকাউন্ট — যার কাছে সেই ইমেইল/পাসওয়ার্ড আছে সে
+  ডেটাবেসের সবকিছু দেখতে পারে। "User/Manager/Director/Admin" রোলের সীমা
+  এখনো অ্যাপের ভেতরে (UI-তে) কার্যকর; কোনো প্রযুক্তি-জানা স্টাফ চাইলে
+  ব্রাউজারের ডেভেলপার টুল দিয়ে তা এড়াতে পারে। প্রতিটা স্টাফের আলাদা
+  Firebase অ্যাকাউন্ট ও রোল-ভিত্তিক Rules (লেভেল ২) এর বিস্তারিত
+  SECURITY_SETUP.txt-এর শেষে আছে।
+
+ইনডেক্স নোট (আগের মতোই):
+  স্টক হিস্টোরি (🕓) প্রথমবার খুললে "The query requires an index" এরর এলে
+  কনসোলের এররে দেওয়া লিংকে ক্লিক করে ইনডেক্স তৈরি করুন
+  (erp_stock_moves: productId ↑, at ↓)।
