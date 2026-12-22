@@ -8,7 +8,7 @@ function renderStock(){
   document.getElementById('mainArea').innerHTML = `
     <div class="topbar">
       <div><h2>স্টক ম্যানেজমেন্ট</h2><div class="sub">পণ্যের তালিকা ও ইনভেন্টরি নিয়ন্ত্রণ</div></div>
-      ${canEdit?`<button class="btn btn-gold" onclick="openProductModal()">+ নতুন পণ্য যোগ করুন</button>`:''}
+      ${canEdit?`<button class="btn btn-gold" onclick="openProductModal()">+ নতুন পণ্য যোগ করুন</button>`:''}${hasAccess('manager')?`<button class="btn btn-outline" onclick="openDamageModal()">💥 ড্যামেজ</button><button class="btn btn-outline" onclick="openAdjustModal()">🔧 স্টক অ্যাডজাস্টমেন্ট</button>`:''}
     </div>
     <div class="toolbar">
       <input type="text" id="stockSearch" placeholder="🔍 নাম / কোড / রং / শেলফ / ব্র্যান্ড..." oninput="renderStockTable()">
@@ -68,8 +68,8 @@ function renderStockTable(){
           </td>
           <td>${p.shelf?`<span class="pill" style="background:var(--panel-2);color:var(--gold-2);">${esc(p.shelf)}</span>`:'-'}</td>
           <td>${esc(p.unit)}</td><td class="num">${money(p.buyPrice)}</td><td class="num">${money(p.sellPrice)}</td>
-          <td class="num"><b>${p.stock}</b>${(p.altUnit&&p.factor>0)?`<div style="font-size:10.5px;color:var(--muted);font-weight:600;">≈ ${r2(p.stock/p.factor)} ${esc(p.altUnit)}</div>`:''}</td><td>${status}</td>
-          <td><button class="icon-btn" onclick="openStockLedger(${p.id})" title="ক্রয়/বিক্রয় হিস্টোরি (স্টক ট্রেস)">🕓</button><button class="icon-btn" onclick="openLabelModal([${p.id}])" title="বারকোড লেবেল প্রিন্ট">🏷️</button>${canEdit?`<button class="icon-btn" onclick="openProductModal(${p.id})">✏️</button><button class="icon-btn" onclick="deleteProduct(${p.id})">🗑️</button>`:''}</td>
+          <td class="num"><b>${p.stock}</b>${(typeof stockBreakHtml==='function' && stockBreakHtml(p,p.stock)) ? `<div style="font-size:10.5px;color:var(--muted);font-weight:600;">≈ ${stockBreakHtml(p,p.stock)}</div>` : ((p.altUnit&&p.factor>0)?`<div style="font-size:10.5px;color:var(--muted);font-weight:600;">≈ ${r2(p.stock/p.factor)} ${esc(p.altUnit)}</div>`:'')}</td><td>${status}</td>
+          <td>${(typeof TL!=='undefined' && TL.isTile(p))?`<button class="icon-btn" onclick="showTileLots(${p.id})" title="লট (শেড/ব্যাচ) ও রেমন্যান্ট">📦</button>`:''}<button class="icon-btn" onclick="openStockLedger(${p.id})" title="ক্রয়/বিক্রয় হিস্টোরি (স্টক ট্রেস)">🕓</button><button class="icon-btn" onclick="openLabelModal([${p.id}])" title="বারকোড লেবেল প্রিন্ট">🏷️</button>${canEdit?`<button class="icon-btn" onclick="openProductModal(${p.id})">✏️</button><button class="icon-btn" onclick="deleteProduct(${p.id})">🗑️</button>`:''}</td>
         </tr>`;
       }).join('') || `<tr><td colspan="8" style="text-align:center;color:var(--muted);">কোনো পণ্য নেই</td></tr>`}
     </table>
@@ -145,6 +145,7 @@ function openProductModal(id){
         <div><label>বিক্রয়মূল্য ${hintIc('প্রতি প্রধান এককের বিক্রয় দাম।', true)}</label><input id="pf_sell" type="number" inputmode="decimal" step="any" value="${p?p.sellPrice:''}" placeholder="৳ প্রতি একক"></div>
       </div>
       <div class="form-row full"><label>লো-স্টক লিমিট ${hintIc('স্টক এই সংখ্যার নিচে নামলে ড্যাশবোর্ড/স্টকে সতর্কতা দেখায়।')}</label><input id="pf_low" type="number" inputmode="decimal" value="${p?p.lowStock:5}"></div>
+      ${typeof pmFormHtml==='function'?pmFormHtml(p):''}
     </div>
     <div class="entry-foot"><div class="foot-btns" style="margin-left:auto;">
       <button class="btn btn-outline" onclick="closeModal()">বাতিল</button>
@@ -152,6 +153,7 @@ function openProductModal(id){
     </div></div>
   `);
   document.getElementById('modalBox').className = 'modal entry-modal';
+  if(typeof pmBind==='function') pmBind();
   setTimeout(()=>document.getElementById('pf_name')?.focus(), 0);
 }
 function saveProduct(id){
@@ -176,7 +178,8 @@ function saveProduct(id){
     sellPrice: Number(document.getElementById('pf_sell').value)||0,
     lowStock: Number(document.getElementById('pf_low').value)||5
   };
-  const batch = fsDB.batch();
+  if(typeof pmCollect==='function'){ const _ex = pmCollect(data, !!id); if(_ex===false) return; Object.assign(data, _ex); }
+  const batch = erpBatch((id||'new')+'~prod'+Date.now().toString(36));
   if(id){
     const old = DB.products.find(x=>x.id===id);
     batch.update(fsDB.collection('erp_products').doc(String(id)), data);

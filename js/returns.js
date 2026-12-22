@@ -16,8 +16,8 @@ function openReturnModal(saleId){
   returnCtx = {sale:s, f, value:0, applied:0, cash:0};
   const rows = s.items.map((it,i)=>{
     const p = DB.products.find(x=>x.id===it.productId);
-    const already = ret[it.productId] || 0, max = r2(it.qty - already);
-    return `<tr><td>${esc(p?p.name:'মুছে ফেলা পণ্য')}</td><td class="num">${it.qty} ${esc(p?p.unit:'')}</td><td class="num">${already||'-'}</td>
+    const already = ret[it.productId] || 0, blocked = !!(it.cut||it.remnantId), max = blocked ? 0 : r2(it.qty - already);
+    return `<tr><td>${esc(p?p.name:'মুছে ফেলা পণ্য')}${it.lotId?`<div style="font-size:11px;color:var(--muted);">শেড ${esc(it.shade||'-')} • ব্যাচ ${esc(it.batch||'-')}</div>`:''}${blocked?'<div style="font-size:11px;color:var(--danger-text);">কাটা/রেমন্যান্ট লাইন — ফেরত স্টক-অ্যাডজাস্টমেন্ট দিয়ে করুন</div>':''}</td><td class="num">${it.qty} ${esc(p?p.unit:'')}${(p&&typeof stockBreakHtml==='function'&&stockBreakHtml(p,it.qty))?`<div style="font-size:11px;color:var(--muted);">≈ ${stockBreakHtml(p,it.qty)}</div>`:''}</td><td class="num">${already||'-'}</td>
       <td class="num"><input class="ret-in" type="number" inputmode="decimal" step="any" min="0" max="${max}" data-i="${i}" value="0" ${max<=0?'disabled':''} oninput="calcReturn()" onfocus="this.select()"></td></tr>`;
   }).join('');
   openModal(`
@@ -63,22 +63,22 @@ function saveReturn(){
   document.querySelectorAll('.ret-in').forEach(inp=>{
     const q = Number(inp.value)||0; if(q<=0) return;
     const it = s.items[Number(inp.dataset.i)], p = DB.products.find(x=>x.id===it.productId);
-    items.push({productId:it.productId, qty:q, price:r2(it.price*c.f), buyPrice:(it.buyPrice!=null?it.buyPrice:(p?p.buyPrice:0))});
+    items.push({productId:it.productId, qty:q, price:r2(it.price*c.f), buyPrice:(it.buyPrice!=null?it.buyPrice:(p?p.buyPrice:0)), ...(it.lotId?{lotId:it.lotId,shade:it.shade||'',batch:it.batch||''}:{})});
   });
   if(!items.length){ alert('অন্তত একটি পণ্যের ফেরত পরিমাণ দিন'); return; }
   const date = document.getElementById('ret_date').value || todayStr();
   const note = document.getElementById('ret_note').value.trim();
   const retId = genId();
   const cogsRet = r2(items.reduce((a,i)=>a+i.buyPrice*i.qty,0));
-  const batch = fsDB.batch();
+  const batch = erpBatch(String(retId));
   const net = {}; items.forEach(i=>{ net[i.productId] = (net[i.productId]||0) + i.qty; });
-  Object.keys(net).forEach(pid=>{ const p = DB.products.find(x=>x.id==pid); if(p) batch.update(fsDB.collection('erp_products').doc(String(pid)), {stock: _inc(net[pid])}); });
-  items.forEach(i=>logStockMove(batch, {productId:i.productId, qty:i.qty, type:'sale-return', refType:'return', refId:retId, date}));
+  Object.keys(net).forEach(pid=>{ const p = DB.products.find(x=>x.id==pid); if(p) batch.update(fsDB.collection('erp_products').doc(String(pid)), {stock: _incQ(net[pid])}); });
+  items.forEach(i=>logStockMove(batch, {productId:i.productId, qty:i.qty, type:'sale-return', refType:'return', refId:retId, date, lot:i.lotId?{shade:i.shade, batch:i.batch, cost:i.buyPrice}:undefined}));
   if(c.applied>0){ const cust = DB.customers.find(x=>x.id===s.customerId); if(cust) batch.update(fsDB.collection('erp_customers').doc(String(s.customerId)), {due: _inc(-c.applied)}); }
   const newRet = {...(s.retQty||{})}; items.forEach(i=>{ newRet[i.productId] = r2((newRet[i.productId]||0) + i.qty); });
   const upd = {retQty:newRet, returnedTotal:r2((s.returnedTotal||0)+c.value), returnedCogs:r2((s.returnedCogs||0)+cogsRet), refundedCash:r2((s.refundedCash||0)+c.cash), due:r2(s.due - c.applied), returnCount:(s.returnCount||0)+1};
   batch.update(fsDB.collection('erp_sales').doc(String(s.id)), upd);
-  const rec = {id:retId, date, saleId:s.id, saleRef:refNo('INV', s.id), customerId:s.customerId, customerName:s.customerName, items, amount:c.value, appliedToDue:c.applied, cashRefund:c.cash, cogs:cogsRet, note, createdBy:currentUser?currentUser.name:'', at:new Date().toISOString()};
+  const rec = {id:retId, date, saleId:s.id, saleRef:refNo('INV', s.id), customerId:s.customerId, customerName:s.customerName, items, amount:c.value, appliedToDue:c.applied, cashRefund:c.cash, cogs:cogsRet, note, createdBy:currentUser?currentUser.name:'', at:new Date().toISOString(), payMethod:s.payMethod||'cash', ...(s.payChannel?{payChannel:s.payChannel}:{})};
   batch.set(fsDB.collection('erp_returns').doc(String(retId)), rec);
   applyStatsDelta(batch, date, {totalSales:-c.value, totalCogs:-cogsRet, totalReturns:c.value, returnCount:1});
   logAudit('বিক্রয় ফেরত', `${refNo('INV', s.id)} — ${money(c.value)} (নগদ ফেরত ${money(c.cash)})`);

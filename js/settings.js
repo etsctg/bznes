@@ -205,7 +205,7 @@ function settingsTabList(){
     {k:'backup',  ic:'♻️', label:'ব্যাকআপ / রিস্টোর',    min:'director', perm:'backup'},
     {k:'audit',   ic:'📜', label:'অ্যাক্টিভিটি লগ',      min:'director', perm:'log'},
     {k:'license', ic:'🔑', label:'লাইসেন্স',             min:'director', perm:'license'},
-    {k:'duties',  ic:'✅', label:'এডমিনের দায়িত্ব',     min:'admin'}
+    {k:'duties',  ic:'✅', label:'দায়িত্ব নির্ধারণ',     min:'director'}
   ].filter(t=>hasAccess(t.min) && (!t.perm || can(t.perm)));
 }
 /* ===== একক ===== */
@@ -243,21 +243,38 @@ async function renameUnit(old){
   saveUnits([...new Set(l)]); logAudit('একক নাম বদল', old+' → '+nu);
 }
 /* ===== এডমিনের দায়িত্ব (শুধু সুপার এডমিন) ===== */
+function dutyRows(defs, getter, prefix, disabled){
+  return defs.map(d=>{ const on = getter(d);
+    return `<label style="display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--line);cursor:${disabled?'default':'pointer'};"><input type="checkbox" id="${prefix}_${d.k}" ${on?'checked':''} ${disabled?'disabled':''} style="margin-top:4px;"><span><b>${d.label}</b><br><span style="font-size:12px;color:var(--muted);">${d.hint}</span></span></label>`; }).join('');
+}
 function settingsDutiesHtml(){
-  return `<div class="card set-card">
+  const st = DB.settings || {}, isSuper = currentUser.role==='admin';
+  const roleSec = r=>`<div class="card set-card"><h3>${r==='manager'?'🧑‍💼 ম্যানেজারের':'👤 ইউজারের'} দায়িত্ব</h3>
+    ${dutyRows(LOW_PERM_DEFS, d=>{ const v = st.rolePerms && st.rolePerms[r] ? st.rolePerms[r][d.k] : undefined; return v===undefined ? !!d.def[r] : !!v; }, 'rp_'+r, false)}
+    <div style="margin-top:10px;"><button class="btn btn-gold" onclick="saveRolePerms('${r}')">💾 সংরক্ষণ</button></div></div>`;
+  return `${isSuper?`<div class="card set-card">
     <h3>✅ এডমিনের দায়িত্ব ও কাজ</h3>
     <div class="set-note" style="margin-bottom:10px;">"এডমিন" রোলের ইউজাররা কোন কোন কাজ করতে পারবেন — টিকমার্ক দিয়ে ঠিক করুন। টিক না থাকলে ওই সেটিংস-ট্যাব বা কাজ তাদের কাছে দেখাই যাবে না। সুপার এডমিনের সব ক্ষমতা সবসময় থাকে।</div>
-    ${ADMIN_PERM_DEFS.map(d=>{ const v = DB.settings&&DB.settings.adminPerms ? DB.settings.adminPerms[d.k] : undefined; const on = v===undefined ? d.def : !!v;
-      return `<label style="display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--line);cursor:pointer;"><input type="checkbox" id="ap_${d.k}" ${on?'checked':''} style="margin-top:4px;"><span><b>${d.label}</b><br><span style="font-size:12px;color:var(--muted);">${d.hint}</span></span></label>`; }).join('')}
+    ${dutyRows(ADMIN_PERM_DEFS, d=>{ const v = st.adminPerms ? st.adminPerms[d.k] : undefined; return v===undefined ? d.def : !!v; }, 'ap', false)}
     <div class="set-note" style="margin:10px 0;">সবসময় যা এডমিনের জন্য বন্ধ: দোকানের তথ্য বদলানো (শুধু দেখতে পারেন), ব্যাকআপ রিস্টোর, সম্পূর্ণ ডেটা মোছা, সুপার এডমিন অ্যাকাউন্ট দেখা/বদলানো।</div>
     <button class="btn btn-gold" onclick="saveAdminPerms()">💾 সংরক্ষণ করুন</button>
-  </div>`;
+  </div>`:''}
+  <div class="set-note" style="margin:6px 0 10px;">নিচে ম্যানেজার ও ইউজারের কাজ ভাগ করে দিন — টিক দিলে ওই কাজ করতে পারবে, না দিলে পারবে না।</div>
+  ${roleSec('manager')}${roleSec('user')}`;
 }
 function saveAdminPerms(){
   if(currentUser.role!=='admin') return;
   const perms = {}; ADMIN_PERM_DEFS.forEach(d=>{ perms[d.k] = !!document.getElementById('ap_'+d.k).checked; });
   fireWrite(fsDB.collection('erp_settings').doc('business').set({adminPerms:perms}, {merge:true}), 'এডমিনের দায়িত্ব');
   logAudit('এডমিনের দায়িত্ব পরিবর্তন', ADMIN_PERM_DEFS.filter(d=>perms[d.k]).map(d=>d.label).join(', ')||'কোনোটিই নয়');
+  toast('✅ সংরক্ষণ হয়েছে');
+}
+function saveRolePerms(role){
+  if(!hasAccess('director') || !ROLE_PERM_TARGETS.includes(role)) return;
+  const perms = {}; LOW_PERM_DEFS.forEach(d=>{ perms[d.k] = !!document.getElementById('rp_'+role+'_'+d.k).checked; });
+  const merged = {...((DB.settings&&DB.settings.rolePerms)||{}), [role]:perms};
+  fireWrite(fsDB.collection('erp_settings').doc('business').set({rolePerms:merged}, {merge:true}), 'দায়িত্ব নির্ধারণ');
+  logAudit('দায়িত্ব নির্ধারণ — '+ROLE_NAME_BN[role], LOW_PERM_DEFS.filter(d=>perms[d.k]).map(d=>d.label).join(', ')||'কোনোটিই নয়');
   toast('✅ সংরক্ষণ হয়েছে');
 }
 function renderSettings(){
@@ -298,6 +315,7 @@ function settingsShopHtml(){
       <div class="set-note">ছোট ছবি (PNG/JPG) দিন — নিজে ছোট করে নেওয়া হবে। অ্যাপের উপরে-বামে ও প্রতিটি ভাউচারে দোকানের নামের বাম পাশে বসবে।</div></div>
     <div class="form-row full"><label>ঠিকানা (ঐচ্ছিক)</label><input id="st_addr" value="${esc(st.address||'')}" oninput="updateShopPreview()" ${ro?'disabled':''}></div>
     <div class="form-row full"><label>ফোন নম্বর (ঐচ্ছিক)</label><input id="st_phone" value="${esc(st.phone||'')}" oninput="updateShopPreview()" ${ro?'disabled':''}></div>
+    <div class="form-row full"><label>রেমন্যান্ট সীমা (SFT) — কাটার পর অবশিষ্ট এর চেয়ে কম হলে অপচয় ধরা হবে (ডিফল্ট ১)</label><input id="st_remMin" type="number" step="any" min="0" value="${st.remnantMinSft!=null?esc(st.remnantMinSft):1}" ${ro?'disabled':''}></div>
     <div class="form-row full"><label>ভাউচারের নিচে ফুটার লাইন</label><input id="st_footer" value="${esc(st.footer||'')}" oninput="updateShopPreview()" ${ro?'disabled':''}></div>
     ${ro?'<div class="set-note">🔒 দোকানের তথ্য শুধু দেখার জন্য — বদলাতে সুপার এডমিন লাগবে।</div>':'<button class="btn btn-gold" onclick="saveShopInfo()">💾 সংরক্ষণ করুন</button>'}
     <div class="set-note">উপরের বক্সটা ভাউচারের মাথায় ও নিচে যেভাবে ছাপা হবে তার নমুনা। এই তথ্য বিক্রয় ইনভয়েস, ক্রয় ভাউচার ও বাকি জমা/পরিশোধ রশিদে ব্যবহার হয়।</div>
@@ -342,7 +360,8 @@ function saveShopInfo(){
     shopName: document.getElementById('st_name').value.trim() || 'ব্যবসা ম্যানেজার',
     address: document.getElementById('st_addr').value.trim(),
     phone: document.getElementById('st_phone').value.trim(),
-    footer: document.getElementById('st_footer').value.trim()
+    footer: document.getElementById('st_footer').value.trim(),
+    remnantMinSft: (()=>{ const v = parseFloat(document.getElementById('st_remMin').value); return isFinite(v)&&v>=0 ? v : 1; })()
   };
   if(pendingLogo!==undefined) data.logo = pendingLogo;
   fireWrite(fsDB.collection('erp_settings').doc('business').set(data, {merge:true}), 'দোকানের তথ্য');
@@ -641,6 +660,13 @@ function renderBackup(){
       <p style="color:var(--muted);font-size:13px;margin-bottom:14px;line-height:1.8;">ড্যাশবোর্ড ও লাভ-ক্ষতির রিপোর্ট দ্রুত রাখতে দৈনিক সারসংক্ষেপ জমা রাখা হয়। আপডেটের আগের পুরনো এন্ট্রির সারসংক্ষেপ না থাকলে রিপোর্টে ০ বা কম আসে। এই বাটন সব বিক্রয়/ক্রয়/খরচ আবার পড়ে সারসংক্ষেপ নতুন করে বানিয়ে দেয় (আপনার এন্ট্রি বদলায় না; ইন্টারনেট লাগে)।</p>
       <button class="btn btn-gold" id="rebuildBtn" onclick="rebuildStatsFromData()">🔄 সারসংক্ষেপ পুনঃগণনা করুন</button>
     </div>
+    ${currentUser.role==='admin' ? `
+    <div class="card" style="margin-top:16px;">
+      <h3>🧱 ৩.১৯ মাইগ্রেশন (স্টক-লেজার চালু)</h3>
+      <p style="color:var(--muted);font-size:13px;margin-bottom:14px;line-height:1.8;">প্রতিটি পণ্যের বর্তমান স্টকের জন্য একটি ওপেনিং লেজার এন্ট্রি বসায়। কোনো পণ্য, স্টক বা লেনদেন বদলায় না; আগে ব্যাকআপ নেওয়া হয়; আবার চালালে ডুপ্লিকেট হয় না। এই ভার্সন ডিপ্লয়ের পর একবার চালান — ইতিমধ্যে হয়ে যাওয়া লেজার-এন্ট্রি হিসাব করে নেট মিলিয়ে দেয়।</p>
+      <button class="btn btn-gold" onclick="migrate319Run()">▶️ মাইগ্রেশন চালান</button>
+      <button class="btn btn-outline" onclick="migrate319Rollback()" style="margin-left:8px;">↩️ রোলব্যাক</button>
+    </div>` : ''}
     ${hasAccess('admin') ? `
     <div class="card" style="margin-top:16px;border-color:var(--pill-bad-bg);">
       <h3 style="color:var(--danger-text);">⚠️ ডেঞ্জার জোন — সম্পূর্ণ ব্যবসায়িক ডেটা মুছে ফেলুন</h3>
@@ -698,8 +724,11 @@ async function downloadBackup(){
     try{ const rs = await fsDB.collection('erp_returns').get(); rs.forEach(d=>allReturns.push(d.data())); }catch(e){ console.warn('erp_returns ব্যাকআপে যায়নি:', e); }
     const readAll = async (coll, keepDocId)=>{ try{ const sn = await fsDB.collection(coll).get(); return sn.docs.map(d=>keepDocId ? {_docId:d.id, ...d.data()} : d.data()); }catch(e){ console.warn(coll+' ব্যাকআপে যায়নি:', e); return []; } };
     const purchaseReturns = await readAll('erp_purchase_returns'), duePayments = await readAll('erp_due_payments'), cashOpening = await readAll('erp_cash_opening', true);
+    const stockLedger = await readAll('erp_stock_ledger');   // ৩.১৯: নতুন স্টক-লেজার
+    const lots = await readAll('erp_product_lots'), remnants = await readAll('erp_remnants'), cuttings = await readAll('erp_cutting');   // ৩.১৯ ধাপ ৩
+    const damages = await readAll('erp_damage'), stockAdjustments = await readAll('erp_stock_adjustments');   // ৩.১৯ ধাপ ৪
     const exportObj = {
-      purchaseReturns, duePayments, cashOpening,
+      purchaseReturns, duePayments, cashOpening, stockLedger, lots, remnants, cuttings, damages, stockAdjustments,
       products: DB.products, customers: DB.customers, suppliers: DB.suppliers,
       sales: allSales, purchases: allPurchases, returns: allReturns, expenses: DB.expenses, users: DB.users.filter(u=>currentUser.role==='admin' || u.role!=='admin'),   // এডমিনের ডাউনলোডে সুপার এডমিনের তথ্য/পাসওয়ার্ড-হ্যাশ যায় না
       settings: DB.settings,
@@ -834,6 +863,8 @@ async function restoreBackup(){
       if(data.purchaseReturns) collections.erp_purchase_returns = data.purchaseReturns;
       if(data.duePayments) collections.erp_due_payments = data.duePayments;
       if(data.cashOpening) collections.erp_cash_opening = data.cashOpening;
+      collections.erp_stock_ledger = data.stockLedger || [];   // ৩.১৯: পুরনো ব্যাকআপে লেজার না থাকলে খালি হয় (স্টকের সাথে মিল রাখতে) — তখন মাইগ্রেশন আবার চালান
+      collections.erp_product_lots = data.lots || []; collections.erp_remnants = data.remnants || []; collections.erp_cutting = data.cuttings || []; collections.erp_damage = data.damages || []; collections.erp_stock_adjustments = data.stockAdjustments || [];   // ৩.১৯ ধাপ ৩ (পুরনো ব্যাকআপে না থাকলে খালি)
       for(const [collName, items] of Object.entries(collections)){
         const existing = await fsDB.collection(collName).get();
         const ops = [];

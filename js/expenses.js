@@ -72,6 +72,7 @@ function openExpenseModal(){
     </div>
     <div class="form-row full"><label>পরিমাণ</label><input id="ef_amount" type="number" onkeydown="if(event.key==='Enter'){event.preventDefault();saveExpense();}"></div>
     <div class="form-row full"><label>বিবরণ (ঐচ্ছিক)</label><input id="ef_note"></div>
+    ${payMethodHtml('ef')}
     <div class="modal-actions">
       <button class="btn btn-outline" onclick="closeModal()">বাতিল</button>
       <button class="btn btn-gold" id="modalSaveBtn" onclick="saveExpense()">সংরক্ষণ করুন</button>
@@ -87,7 +88,7 @@ function saveExpense(){
   const batch = fsDB.batch();
   batch.set(fsDB.collection('erp_expenses').doc(String(newId)), {
     id:newId, date, category: document.getElementById('ef_cat').value, amount,
-    note: document.getElementById('ef_note').value.trim()
+    note: document.getElementById('ef_note').value.trim(), ...readPayMethod('ef')
   });
   applyStatsDelta(batch, date, {totalExpense: amount});
   fireWrite(batch.commit(), 'নতুন খরচ');

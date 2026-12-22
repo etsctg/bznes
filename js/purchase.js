@@ -151,7 +151,7 @@ function openPurchaseModal(editId){
   purchaseExtras = existing && existing.extras ? existing.extras.map(e=>({type:e.type, note:e.note||'', amount:e.amount, onBill:!!e.onBill})) : [];
   purchaseAllocBy = (existing && existing.allocBy) || 'value';
   editingPurchaseId = editId || null;
-  purchaseCart = existing ? existing.items.map(it=>({productId:it.productId, qty:it.qty, color:'', shelf:'', price:it.price, newSell:0, ...(it.dispUnit?{dispQty:it.dispQty,dispUnit:it.dispUnit,dispPrice:it.dispPrice}:{})})) : [];
+  purchaseCart = existing ? existing.items.map(it=>({productId:it.productId, qty:it.qty, color:'', shelf:'', shade:it.shade||'', batch:it.batch||'', price:it.price, newSell:0, ...(it.dispUnit?{dispQty:it.dispQty,dispUnit:it.dispUnit,dispPrice:it.dispPrice}:{})})) : [];
   entryReset('purchase');
   openModal(`
     <div class="entry-head"><h3>${existing?`ক্রয় এডিট করুন — ${refNo('PUR', existing.id)}`:'🛒 নতুন ক্রয় এন্ট্রি'}</h3></div>
@@ -162,7 +162,7 @@ function openPurchaseModal(editId){
       <div><label>তারিখ</label><input id="pf2_date" type="date" value="${existing?existing.date:todayStr()}"></div>
       <div><label>সাপ্লায়ার</label>
         <div style="display:flex;gap:6px;">
-          <select id="pf2_supplier" style="flex:1;min-width:0;">${(existing && !DB.suppliers.find(c=>c.id===existing.supplierId)) ? `<option value="${existing.supplierId}" selected>⚠ ${esc(existing.supplierName)} (মুছে ফেলা)</option>` : ''}${DB.suppliers.map(c=>`<option value="${c.id}" ${existing&&existing.supplierId===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select>
+          <select id="pf2_supplier" style="flex:1;min-width:0;">${(existing && !DB.suppliers.find(c=>c.id===existing.supplierId)) ? `<option value="${existing.supplierId}" selected>⚠ ${esc(existing.supplierName)} (মুছে ফেলা)</option>` : ''}${DB.suppliers.map(c=>`<option value="${c.id}" ${existing&&existing.supplierId===c.id?'selected':''}>${esc(c.name)}${c.phone?' • '+esc(c.phone):''}</option>`).join('')}</select>
           <button type="button" class="btn btn-outline small-btn" style="flex:0 0 auto;" onclick="toggleQuickAddParty('purchase')" title="নতুন সাপ্লায়ার যোগ করুন">+</button>
         </div>
         <div id="pf_quickAddBox" class="hidden" style="margin-top:8px;padding:9px;border:1px dashed var(--line);border-radius:8px;">
@@ -170,6 +170,7 @@ function openPurchaseModal(editId){
             <input type="text" id="pf_newSupName" placeholder="সাপ্লায়ারের নাম">
             <input type="text" id="pf_newSupPhone" placeholder="মোবাইল নম্বর (ঐচ্ছিক)">
           </div>
+          <input type="text" id="pf_newSupAddr" placeholder="ঠিকানা (ঐচ্ছিক)" style="width:100%;margin-bottom:8px;">
           <div style="display:flex;gap:6px;justify-content:flex-end;">
             <button type="button" class="btn btn-outline small-btn" onclick="toggleQuickAddParty('purchase')">বাতিল</button>
             <button type="button" class="btn btn-gold small-btn" onclick="quickAddParty('purchase')">যোগ করুন</button>
@@ -191,7 +192,7 @@ function openPurchaseModal(editId){
       <div class="eb-info" id="purchEntInfo"></div>
       <div class="eb-row">
         <div class="il-field"><label>পরিমাণ</label><div class="qty-unit"><input class="il-qty" type="number" inputmode="decimal" min="0" step="any" id="purchEntQty" placeholder="১"
-          oninput="entryUpdateSub('purchase')" onkeydown="entryQtyKeydown(event,'purchase')" onfocus="this.select()"><select class="il-unit hidden" id="purchEntUnit" onchange="entryUnitChanged('purchase')"></select></div></div>
+          oninput="entryUpdateSub('purchase')" onkeydown="entryQtyKeydown(event,'purchase')" onfocus="this.select()"><select class="il-unit hidden" id="purchEntUnit" onchange="entryUnitChanged('purchase')"></select><input class="il-qty hidden" type="number" inputmode="decimal" min="0" step="any" id="purchEntExtra" title="খুচরা (প্রধান এককে) — যেমন ২ বক্স + ১ পিস" oninput="entryUpdateSub('purchase')" onkeydown="if(event.key==='Enter'){event.preventDefault();eEl('purchase','Price').focus();}" onfocus="this.select()" style="width:70px;"></div></div>
         <div class="il-field"><label>ক্রয়মূল্য (আজকের দাম)</label><input class="il-price" type="number" inputmode="decimal" min="0" step="any" id="purchEntPrice"
           oninput="entryUpdateSub('purchase')" onkeydown="entryPriceKeydown(event,'purchase')" onfocus="this.select()"></div>
         <div class="il-field"><label>নতুন বিক্রয়মূল্য</label><input class="il-price" type="number" inputmode="decimal" min="0" step="any" id="purchEntSell" placeholder="অপরিবর্তিত"
@@ -202,6 +203,9 @@ function openPurchaseModal(editId){
       <div class="eb-extra">
         <input type="text" id="purchEntColor" placeholder="রং (ঐচ্ছিক — নতুন রং হলে নতুন লাইন তৈরি হবে)" onkeydown="if(event.key==='Enter'){event.preventDefault();entryAdd('purchase');}">
         <input type="text" id="purchEntShelf" placeholder="শেলফ (ঐচ্ছিক)" onkeydown="if(event.key==='Enter'){event.preventDefault();entryAdd('purchase');}">
+        <input type="text" id="purchEntShade" class="hidden" list="dlShades" placeholder="শেড নং (টাইলস)" onkeydown="if(event.key==='Enter'){event.preventDefault();entryAdd('purchase');}">
+        <input type="text" id="purchEntBatch" class="hidden" list="dlBatches" placeholder="ব্যাচ নং (টাইলস)" onkeydown="if(event.key==='Enter'){event.preventDefault();entryAdd('purchase');}">
+        <datalist id="dlShades"></datalist><datalist id="dlBatches"></datalist>
       </div>
       <div class="eb-msg" id="purchEntMsg"></div>
     </div>
@@ -239,6 +243,7 @@ function openPurchaseModal(editId){
         <div><label>ডিসকাউন্ট ৳</label><input id="pf2_discAmt" type="number" inputmode="decimal" min="0" step="any" value="${existing?existing.discount||0:0}" oninput="calcPurchaseTotal('amt')" onfocus="this.select()"></div>
         <div><label>জমা/পরিশোধিত ৳ (Enter = সংরক্ষণ)</label><input id="pf2_paid" type="number" inputmode="decimal" value="${existing?r2(existing.paid+(existing.changeGiven||0)):0}" oninput="calcPurchaseTotal()" onfocus="this.select()" onkeydown="if(event.key==='Enter'){event.preventDefault();savePurchase();}"></div>
       </div>
+      ${payMethodHtml('pf', existing&&existing.payMethod, existing&&existing.payChannel)}
     </div>
     </div>
     <div class="entry-foot">
@@ -316,7 +321,7 @@ function savePurchase(){
   const landedArr = computeLanded(rawLines.map((l,i)=>({qty:l.qty, price:linePrices[i]*netF})), sp.all, purchaseAllocBy);
 
   const resolvedItems = []; // {productId, qty, price, landed}
-  const batch = fsDB.batch();
+  const batch = erpBatch(original ? (purId+'~'+Date.now().toString(36)) : String(purId));
   // এডিট হলে — আগের সব আইটেমের পরিমাণ প্রথমে "বিয়োগ" হিসেবে ধরা হয় (রিভার্স),
   // তারপর নতুন প্রতিটা লাইনের পরিমাণ "যোগ" হয় — প্রতি পণ্যে একবারেই নিট আপডেট হবে
   const netQtyChange = {};
@@ -336,6 +341,8 @@ function savePurchase(){
     const linePrice = linePrices[li], landed = landedArr[li];
     const lineSell = Number(line.newSell)||0;
     const dispExtra = line.dispUnit ? {dispQty:line.dispQty,dispUnit:line.dispUnit,dispPrice:line.dispPrice} : {};
+    const lotInfo = (line.shade||line.batch) ? {shade:(line.shade||'').trim(), batch:(line.batch||'').trim()} : null;
+    const lotExtra = lotInfo ? lotInfo : {};
 
     let targetId;
     if(!color && !shelf){
@@ -356,18 +363,18 @@ function savePurchase(){
           buyPrice:Math.round(landed*100)/100, sellPrice:(lineSell>0?lineSell:base.sellPrice), lowStock:base.lowStock,
           color, shelf, stock: line.qty
         });
-        logStockMove(batch, {productId: newId, qty: line.qty, type:'purchase', refType:'purchase', refId: purId, date});
-        resolvedItems.push({productId: newId, qty: line.qty, price: linePrice, landed, ...dispExtra});
+        logStockMove(batch, {productId: newId, qty: line.qty, type:'purchase', refType:'purchase', refId: purId, date, lot: lotInfo?{...lotInfo, cost:landed}:undefined});
+        resolvedItems.push({productId: newId, qty: line.qty, price: linePrice, landed, ...dispExtra, ...lotExtra});
         continue; // নতুন ভ্যারিয়েন্ট — নেট-চেঞ্জের হিসাবে ঢুকবে না, আলাদাভাবেই তৈরি হলো
       }
     }
     netQtyChange[targetId] = (netQtyChange[targetId]||0) + line.qty;
     const ca = costAdds[targetId] || (costAdds[targetId] = {qty:0, value:0, lastPrice:landed, sell:0});
     ca.qty += line.qty; ca.value += line.qty*landed; ca.lastPrice = landed; if(lineSell>0) ca.sell = lineSell;
-    resolvedItems.push({productId: targetId, qty: line.qty, price: linePrice, landed, ...dispExtra});
-    logStockMove(batch, {productId: targetId, qty: line.qty, type: original?'purchase-edit-apply':'purchase', refType:'purchase', refId: purId, date});
+    resolvedItems.push({productId: targetId, qty: line.qty, price: linePrice, landed, ...dispExtra, ...lotExtra});
+    logStockMove(batch, {productId: targetId, qty: line.qty, type: original?'purchase-edit-apply':'purchase', refType:'purchase', refId: purId, date, lot: lotInfo?{...lotInfo, cost:landed}:undefined});
   }
-  if(original) original.items.forEach(it=>logStockMove(batch, {productId: it.productId, qty: -it.qty, type:'purchase-edit-revert', refType:'purchase', refId: purId, date: original.date}));
+  if(original) original.items.forEach(it=>logStockMove(batch, {productId: it.productId, qty: -it.qty, type:'purchase-edit-revert', refType:'purchase', refId: purId, date: original.date, lot:(it.shade||it.batch)?{shade:it.shade||'', batch:it.batch||'', cost:(it.landed!=null?it.landed:it.price)}:undefined}));
 
   /* স্টকের পাশাপাশি "গড় ক্রয়মূল্য" (Weighted Average Cost) হালনাগাদ হয় — এখন ল্যান্ডেড মূল্যে
      (পণ্যের দাম + লোডিং/পরিবহন/প্যাকিংয়ের ভাগ):
@@ -376,7 +383,7 @@ function savePurchase(){
   Object.keys(netQtyChange).forEach(pid=>{
     const p = DB.products.find(x=>x.id==pid); if(!p) return;
     const upd = {}, net = netQtyChange[pid], add = costAdds[pid], oc = origCost[pid];
-    if(net!==0) upd.stock = _inc(net);
+    if(net!==0) upd.stock = _incQ(net);
     if(add || oc){
       const finalStock = p.stock + net;
       const value = Math.max(0,p.stock)*(p.buyPrice||0) - (oc?oc.value:0) + (add?add.value:0);
@@ -408,7 +415,7 @@ function savePurchase(){
   }
 
   batch.set(fsDB.collection('erp_purchases').doc(String(purId)), {
-    id:purId, date, supplierId:supId, supplierName: sup.name, items: resolvedItems, total, goodsTotal, discount, discountPercent, paid, due, changeGiven,
+    id:purId, date, supplierId:supId, supplierName: sup.name, items: resolvedItems, total, goodsTotal, discount, discountPercent, paid, due, changeGiven, ...readPayMethod('pf'),
     extras, extraBill:sp.bill, extraCash:sp.cash, allocBy:purchaseAllocBy,
     createdBy: original?original.createdBy:(currentUser?currentUser.name:''),
     createdByUsername: original?original.createdByUsername:(currentUser?currentUser.username:''),
@@ -433,11 +440,11 @@ function deletePurchase(id){
   if(!pur) return;
   if(pur.returnedTotal>0){ alert('এই ভাউচারে পণ্য ফেরত দেওয়া হয়েছে — তাই মোছা যায় না (স্টক দু-বার কমে যেত)।'); return; }
   if(!confirm('এই ক্রয় এন্ট্রি মুছে ফেলতে চান? (স্টক থেকে বাদ যাবে)')) return;
-  const batch = fsDB.batch();
+  const batch = erpBatch(id+'~void'+Date.now().toString(36));
   pur.items.forEach(it=>{
     const p = DB.products.find(x=>x.id===it.productId);
-    if(p) batch.update(fsDB.collection('erp_products').doc(String(it.productId)), {stock: _inc(-it.qty)});
-    logStockMove(batch, {productId: it.productId, qty: -it.qty, type:'purchase-void', refType:'purchase', refId: id, date: pur.date});
+    if(p) batch.update(fsDB.collection('erp_products').doc(String(it.productId)), {stock: _incQ(-it.qty)});
+    logStockMove(batch, {productId: it.productId, qty: -it.qty, type:'purchase-void', refType:'purchase', refId: id, date: pur.date, lot:(it.shade||it.batch)?{shade:it.shade||'', batch:it.batch||'', cost:(it.landed!=null?it.landed:it.price)}:undefined});
   });
   const sup = DB.suppliers.find(c=>c.id===pur.supplierId);
   if(sup) batch.update(fsDB.collection('erp_suppliers').doc(String(pur.supplierId)), {due: _inc(-pur.due)});

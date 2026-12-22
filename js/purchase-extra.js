@@ -7,6 +7,7 @@
       বাকিটা নগদ ফেরত পাওয়া ধরা হয়। প্রতিটা ফেরতের আলাদা ভাউচার (PRT-...)। */
 
 const _inc = n => firebase.firestore.FieldValue.increment(r2(n));   // একসাথে একাধিক ডিভাইসে এন্ট্রি দিলে স্টক/বাকি যেন "ওভাররাইট" না হয়
+const _incQ = n => firebase.firestore.FieldValue.increment(UE.round(n, 4));   // ৩.১৯: স্টকের জন্য ৪ দশমিক (কেজি/SFT/মিটারে ০.১২৫ হারিয়ে না যায়); টাকার _inc আগের মতো ২ দশমিক
 
 /* ---------- ১) অতিরিক্ত খরচ ---------- */
 const EXTRA_TYPES = [['labor','লেবার/বোঝাই খরচ'],['unload','আনলোড/নামানো খরচ'],['transport','পরিবহন/গাড়িভাড়া'],['packing','প্যাকিং খরচ'],['other','অন্যান্য খরচ']];
@@ -233,7 +234,7 @@ function savePurchaseReturn(){
   document.querySelectorAll('.pret-in').forEach(inp=>{
     const q = Number(inp.value)||0; if(q<=0) return;
     const it = pur.items[Number(inp.dataset.i)];
-    items.push({productId:it.productId, qty:q, price:Math.round(it.price*(1-c.rate)*10000)/10000, landed:(it.landed!=null?it.landed:it.price*(1-c.rate))});
+    items.push({productId:it.productId, qty:q, price:Math.round(it.price*(1-c.rate)*10000)/10000, landed:(it.landed!=null?it.landed:it.price*(1-c.rate)), ...((it.shade||it.batch)?{shade:it.shade||'', batch:it.batch||''}:{})});
   });
   if(!items.length){ alert('অন্তত একটি পণ্যের ফেরত পরিমাণ দিন'); return; }
   const qtyByProd = {}; items.forEach(i=>{ qtyByProd[i.productId] = r2((qtyByProd[i.productId]||0)+i.qty); });
@@ -243,21 +244,21 @@ function savePurchaseReturn(){
   }
   const date = document.getElementById('pret_date').value || todayStr();
   const note = document.getElementById('pret_note').value.trim();
-  const retId = genId(), batch = fsDB.batch();
+  const retId = genId(), batch = erpBatch(String(retId));
   // স্টক কমানো + গড় ক্রয়মূল্য ঠিক রাখা (ফেরত পণ্যের ল্যান্ডেড মূল্য স্টক-মান থেকে বাদ)
   Object.keys(qtyByProd).forEach(pid=>{
     const p = DB.products.find(x=>x.id==pid), q = qtyByProd[pid];
     const lv = items.filter(i=>i.productId==pid).reduce((s,i)=>s+i.qty*i.landed,0);
-    const upd = {stock:_inc(-q)}, newStock = p.stock - q;
+    const upd = {stock:_incQ(-q)}, newStock = p.stock - q;
     if(newStock>0){ const val = Math.max(0,p.stock)*(p.buyPrice||0) - lv; if(val>0) upd.buyPrice = Math.round(val/newStock*100)/100; }
     batch.update(fsDB.collection('erp_products').doc(String(pid)), upd);
   });
-  items.forEach(i=>logStockMove(batch, {productId:i.productId, qty:-i.qty, type:'purchase-return', refType:'preturn', refId:retId, date}));
+  items.forEach(i=>logStockMove(batch, {productId:i.productId, qty:-i.qty, type:'purchase-return', refType:'preturn', refId:retId, date, lot:(i.shade||i.batch)?{shade:i.shade||'', batch:i.batch||'', cost:i.landed}:undefined}));
   if(c.applied>0) batch.update(fsDB.collection('erp_suppliers').doc(String(pur.supplierId)), {due:_inc(-c.applied)});
   const newRet = {...(pur.retQty||{})}; Object.keys(qtyByProd).forEach(pid=>{ newRet[pid] = r2((newRet[pid]||0)+qtyByProd[pid]); });
   const upd = {retQty:newRet, returnedTotal:r2((pur.returnedTotal||0)+c.value), refundedCash:r2((pur.refundedCash||0)+c.cash), due:r2(pur.due-c.applied), returnCount:(pur.returnCount||0)+1};
   batch.update(fsDB.collection('erp_purchases').doc(String(pur.id)), upd);
-  const rec = {id:retId, date, purchaseId:pur.id, purRef:refNo('PUR',pur.id), supplierId:pur.supplierId, supplierName:pur.supplierName, items, amount:c.value, appliedToDue:c.applied, cashRefund:c.cash, wasted:c.wasted, note, createdBy:currentUser?currentUser.name:'', at:new Date().toISOString()};
+  const rec = {id:retId, date, purchaseId:pur.id, purRef:refNo('PUR',pur.id), supplierId:pur.supplierId, supplierName:pur.supplierName, items, amount:c.value, appliedToDue:c.applied, cashRefund:c.cash, wasted:c.wasted, note, createdBy:currentUser?currentUser.name:'', at:new Date().toISOString(), payMethod:pur.payMethod||'cash', ...(pur.payChannel?{payChannel:pur.payChannel}:{})};
   batch.set(fsDB.collection('erp_purchase_returns').doc(String(retId)), rec);
   applyStatsDelta(batch, date, {totalPurchase:-c.value, totalPurchaseReturns:c.value, purchaseReturnCount:1, totalCogs:c.wasted});
   logAudit('ক্রয় ফেরত', `${refNo('PUR',pur.id)} — ${money(c.value)} (নগদ ফেরত ${money(c.cash)})`);

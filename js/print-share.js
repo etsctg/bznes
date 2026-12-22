@@ -60,7 +60,7 @@ function buildInvoiceModel(s){
   const cust = DB.customers.find(c=>c.id===s.customerId);
   const ref = refNo('INV', s.id);
   return {title:'ইনভয়েস / রশিদ', file:ref,
-    meta:[['ইনভয়েস #',ref],['তারিখ',fmtDate(s.date)],['কাস্টমার',esc(s.customerName)]],
+    meta:[['ইনভয়েস #',ref],['তারিখ',fmtDate(s.date)],['কাস্টমার',esc(s.customerName)], ...(cust&&cust.phone?[['মোবাইল',esc(cust.phone)]]:[]), ...(cust&&cust.address?[['ঠিকানা',esc(cust.address)]]:[]), ...(s.paid>0?[['পেমেন্ট',esc(payLabel(s))]]:[])],
     items, totals, rateLabel:'দর', footer: esc(DB.settings?.footer||'ধন্যবাদান্তে, আপনার ব্যবসা প্রতিষ্ঠান।'),
     waPhone: waNumber(cust&&cust.phone),
     waText: `${DB.settings?.shopName||'ব্যবসা ম্যানেজার'}\nইনভয়েস ${ref} (${fmtDate(s.date)})\nসর্বমোট: ${money(s.total)}\n${s.changeGiven?`দিয়েছেন: ${money(r2(s.paid+s.changeGiven))}, ফেরত: ${money(s.changeGiven)}`:`জমা: ${money(s.paid)}`}\nবাকি: ${money(s.due)}\nধন্যবাদ।`};
@@ -70,6 +70,7 @@ function buildPurchaseModel(pur){
     const p = DB.products.find(pp=>pp.id===it.productId);
     return {name: esc(p?p.name+(p.color?' ('+p.color+')':''):'—'), qty: esc(itemQtyText(it,p)), rate: esc(itemRateText(it)), sub: money(r2(it.price*it.qty))};
   });
+  const supp = DB.suppliers.find(c=>c.id===pur.supplierId);
   const totals = [];
   if(pur.extraBill>0 || pur.discount>0){
     totals.push({label:'পণ্যের মূল্য', value:money(pur.goodsTotal!=null?pur.goodsTotal:r2(pur.total-(pur.extraBill||0)+(pur.discount||0)))});
@@ -86,13 +87,13 @@ function buildPurchaseModel(pur){
   const sup = DB.suppliers.find(c=>c.id===pur.supplierId);
   const ref = refNo('PUR', pur.id);
   return {title:'ক্রয় ভাউচার', file:ref,
-    meta:[['ভাউচার #',ref],['তারিখ',fmtDate(pur.date)],['সাপ্লায়ার',esc(pur.supplierName)]],
+    meta:[['ভাউচার #',ref],['তারিখ',fmtDate(pur.date)],['সাপ্লায়ার',esc(pur.supplierName)], ...(supp&&supp.phone?[['মোবাইল',esc(supp.phone)]]:[]), ...(supp&&supp.address?[['ঠিকানা',esc(supp.address)]]:[]), ...(pur.paid>0?[['পেমেন্ট',esc(payLabel(pur))]]:[])],
     items, totals, rateLabel:'ক্রয়মূল্য', footer: esc(DB.settings?.footer||'ধন্যবাদান্তে।'),
     waPhone: waNumber(sup&&sup.phone),
     waText: `${DB.settings?.shopName||'ব্যবসা ম্যানেজার'}\nক্রয় ভাউচার ${ref} (${fmtDate(pur.date)})\nসর্বমোট: ${money(pur.total)}\nজমা: ${money(pur.paid)}\nবাকি: ${money(pur.due)}`};
 }
 function buildDueModel(rec){
-  const meta = [['রশিদ #',refNo('PMT',rec.id)],['তারিখ',fmtDate(rec.date)],[rec.type==='customer'?'কাস্টমার':'সাপ্লায়ার',esc(rec.partyName)]];
+  const meta = [['রশিদ #',refNo('PMT',rec.id)],['তারিখ',fmtDate(rec.date)],[rec.type==='customer'?'কাস্টমার':'সাপ্লায়ার',esc(rec.partyName)],['পেমেন্ট',esc(payLabel(rec))]];
   if(rec.voucherRef) meta.push(['সংশ্লিষ্ট ভাউচার', esc(rec.voucherRef)]);
   const party = (rec.type==='customer'?DB.customers:DB.suppliers).find(x=>x.id===rec.partyId);
   return {title: rec.type==='customer'?'জমা রশিদ (Payment Receipt)':'পরিশোধ রশিদ (Payment Voucher)', file:refNo('PMT',rec.id),

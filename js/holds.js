@@ -9,9 +9,9 @@ function holdList(kind){ const u = currentUser && currentUser.username; return h
 function holdCart(kind){ return kind==='sale' ? saleCart : purchaseCart; }
 function holdSnapshot(kind){
   const g = id=>{ const e = document.getElementById(id); return e ? e.value : ''; };
-  if(kind==='sale') return {cart:JSON.parse(JSON.stringify(saleCart)), f:{date:g('sf_date'), party:g('sf_customer'), discPct:g('sf_discPct'), discAmt:g('sf_discAmt'), paid:g('sf_paid')}};
+  if(kind==='sale') return {cart:JSON.parse(JSON.stringify(saleCart)), f:{date:g('sf_date'), party:g('sf_customer'), discPct:g('sf_discPct'), discAmt:g('sf_discAmt'), paid:g('sf_paid'), pm:g('sf_pm'), pc:g('sf_pc')}};
   return {cart:JSON.parse(JSON.stringify(purchaseCart.map(l=>{ const c = {...l}; delete c._landed; return c; }))),
-          extras:JSON.parse(JSON.stringify(purchaseExtras)), alloc:purchaseAllocBy, f:{date:g('pf2_date'), party:g('pf2_supplier'), paid:g('pf2_paid'), discPct:g('pf2_discPct'), discAmt:g('pf2_discAmt')}};
+          extras:JSON.parse(JSON.stringify(purchaseExtras)), alloc:purchaseAllocBy, f:{date:g('pf2_date'), party:g('pf2_supplier'), paid:g('pf2_paid'), discPct:g('pf2_discPct'), discAmt:g('pf2_discAmt'), pm:g('pf_pm'), pc:g('pf_pc')}};
 }
 function holdPush(kind){
   const snap = holdSnapshot(kind);
@@ -34,12 +34,12 @@ function holdResume(kind, id){
   kind==='sale' ? openSaleModal() : openPurchaseModal();
   const set = (i,v)=>{ const e = document.getElementById(i); if(e && v!=null && v!=='') e.value = v; };
   if(kind==='sale'){
-    saleCart = h.cart; set('sf_date',h.f.date); set('sf_customer',h.f.party); set('sf_discPct',h.f.discPct); set('sf_discAmt',h.f.discAmt); set('sf_paid',h.f.paid);
+    saleCart = h.cart; set('sf_date',h.f.date); set('sf_customer',h.f.party); set('sf_discPct',h.f.discPct); set('sf_discAmt',h.f.discAmt); set('sf_paid',h.f.paid); setPayMethod('sf',h.f.pm,h.f.pc);
     renderSaleLines(); calcSaleTotal();
   } else {
     purchaseCart = h.cart; purchaseExtras = h.extras||[]; purchaseAllocBy = h.alloc||'value';
     const al = document.getElementById('pf_allocBy'); if(al) al.value = purchaseAllocBy;
-    set('pf2_date',h.f.date); set('pf2_supplier',h.f.party); set('pf2_paid',h.f.paid); set('pf2_discPct',h.f.discPct); set('pf2_discAmt',h.f.discAmt);
+    set('pf2_date',h.f.date); set('pf2_supplier',h.f.party); set('pf2_paid',h.f.paid); set('pf2_discPct',h.f.discPct); set('pf2_discAmt',h.f.discAmt); setPayMethod('pf',h.f.pm,h.f.pc);
     purRenderExtras(); renderPurchaseLines(); calcPurchaseTotal('amt');
   }
   holdBarInit(kind);

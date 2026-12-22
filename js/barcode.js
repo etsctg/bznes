@@ -165,7 +165,10 @@ function scanHit(text){
   const s = _scan; if(!s) return;
   text = String(text||'').trim(); if(!text) return;
   const now = Date.now();
-  if(text===s.last && now-s.lastAt<1800) return;       // একই কোড বারবার ধরা ঠেকাতে
+  /* একই পণ্য ক্যামেরার সামনে স্থির থাকলে এক স্ক্যান; সরিয়ে আবার (বা নতুন একই-কোডের পণ্য) দেখালে নতুন স্ক্যান — প্রতিটাতে বিপ + পরিমাণ ১ */
+  const sameHold = (text===s.last && now-(s.seenAt||0) < 700);
+  s.seenAt = now;
+  if(sameHold) return;
   s.last = text; s.lastAt = now;
   scanBeep();
   const cb = s.onResult, cont = s.continuous;
@@ -245,16 +248,20 @@ function scanLogUpdate(kind){
   }).join('');
   host.innerHTML = `<div style="font-size:12.5px;max-height:24vh;overflow:auto;border-top:1px solid var(--line);padding-top:6px;margin-bottom:8px;">${rows}<div style="display:flex;justify-content:space-between;border-top:1px dashed var(--line);margin-top:4px;padding-top:4px;"><b>স্লিপ মোট (${cart.length}টি)</b><b>${money(r2(tot))}</b></div></div>`;
 }
-function entryScanCode(kind, code){
+function entryScanCode(kind, code, viaGun){
   const p = findProductByCode(code);
   if(!p){
     toast('❌ এই কোডে কোনো পণ্য নেই: '+code);
     if(kind==='purchase'){ openQuickProduct(); const c = document.getElementById('np_code'); if(c){ c.value = code; const d = c.closest('details'); if(d) d.open = true; } }
     return;
   }
+  if(viaGun) scanBeep();                                   // বারকোড-গান/কোড-লেখায়ও বিপ (ক্যামেরায় scanHit নিজেই দেয়)
   entryPick(kind, p.id);
   if(kind==='sale'){
-    const ok = entryAdd('sale');
+    /* প্রতি স্ক্যানে ঠিক ১টি — বেশি লাগলে লাইনের পরিমাণ হাতে বদলান (আগে ঘরে লেখা পরিমাণ থাকলে সেটাই যোগ হতো) */
+    try{ const u = eEl('sale','Unit'); if(u && u.options && u.options.length>1 && u.selectedIndex!==0){ u.selectedIndex = 0; entryUnitChanged('sale'); } }catch(e){}
+    eEl('sale','Qty').value = 1;
+    window._noDupWarn = true; let ok; try{ ok = entryAdd('sale'); } finally { window._noDupWarn = false; }
     const msg = eEl('sale','Msg');
     if(ok){ toast('✅ '+p.name); scanSetMsg('✔ যোগ হলো: '+p.name+' — আরও স্ক্যান করুন, শেষ হলে "বন্ধ" চাপুন', 'var(--success)'); }
     else if(msg && msg.textContent){ toast('⚠️ '+msg.textContent); scanSetMsg('⚠️ '+msg.textContent, 'var(--danger-text)'); }
@@ -281,7 +288,8 @@ function voucherFilter(rows, kind){
   const pre = kind==='sale' ? 'INV' : 'PUR', words = q.split(/\s+/).filter(Boolean);
   return rows.filter(r=>{
     const prods = (r.items||[]).map(it=>{ const p = DB.products.find(x=>x.id===it.productId); return p ? [p.name,p.code,p.color].filter(Boolean).join(' ') : ''; }).join(' ');
-    const hay = [refNo(pre,r.id), kind==='sale'?r.customerName:r.supplierName, maskUser(r.createdBy), prods].join(' ').toLowerCase();
+    const party = kind==='sale' ? DB.customers.find(c=>c.id===r.customerId) : DB.suppliers.find(c=>c.id===r.supplierId);
+    const hay = [refNo(pre,r.id), kind==='sale'?r.customerName:r.supplierName, party?party.phone:'', party?party.address:'', maskUser(r.createdBy), prods].join(' ').toLowerCase();
     return words.every(w=>hay.includes(w));
   });
 }
@@ -314,6 +322,50 @@ function scanVoucher(kind){
 }
 function voucherSearchHtml(kind){
   const id = kind==='sale' ? 'saleSearch' : 'purSearch';
-  return `<input type="text" id="${id}" placeholder="🔍 ${kind==='sale'?'ইনভয়েস':'ভাউচার'} নম্বর / নাম / পণ্য / কোড" oninput="voucherSearchInput('${kind}')" onkeydown="if(event.key==='Enter'){event.preventDefault();voucherSearchRun('${kind}');}" style="min-width:200px;flex:1;" title="পুরো নম্বর (যেমন ${kind==='sale'?'INV':'PUR'}-261029-143055) লিখলে বা স্ক্যান করলে অন্য তারিখের ভাউচারও নিজে খুঁজে আনে">
+  return `<input type="text" id="${id}" placeholder="🔍 ${kind==='sale'?'ইনভয়েস':'ভাউচার'} নম্বর / নাম / মোবাইল / পণ্য" oninput="voucherSearchInput('${kind}')" onkeydown="if(event.key==='Enter'){event.preventDefault();voucherSearchRun('${kind}');}" style="min-width:200px;flex:1;" title="পুরো নম্বর (যেমন ${kind==='sale'?'INV':'PUR'}-261029-143055) লিখলে বা স্ক্যান করলে অন্য তারিখের ভাউচারও নিজে খুঁজে আনে">
     <button class="btn btn-outline small-btn" onclick="scanVoucher('${kind}')" title="বারকোড স্ক্যান">📷</button>`;
+}
+
+/* ---------- বিক্রয় ফেরত খুঁজে নেওয়া: কাস্টমারের নাম / মোবাইল / মেমো নম্বর দিয়ে (সব তারিখ থেকে) ---------- */
+let rfRows = [];
+function openReturnFinder(){
+  openModal(`
+    <div class="entry-head"><h3>↩️ বিক্রয় ফেরত — মেমো খুঁজুন</h3></div>
+    <div class="entry-body">
+      <div style="display:flex;gap:6px;margin-bottom:8px;">
+        <input id="rf_q" type="text" placeholder="কাস্টমারের নাম / মোবাইল নম্বর / ইনভয়েস নম্বর" style="flex:1;" onkeydown="if(event.key==='Enter'){event.preventDefault();rfSearch();}">
+        <button class="btn btn-outline small-btn" onclick="scanReturnFinder()" title="ইনভয়েসের বারকোড স্ক্যান">📷</button>
+        <button class="btn btn-gold small-btn" onclick="rfSearch()">খুঁজুন</button>
+      </div>
+      <div id="rf_res" style="font-size:13px;color:var(--muted);">নাম বা মোবাইল লিখে খুঁজুন — সেই কাস্টমারের সব মেমো (সাম্প্রতিক আগে) দেখাবে।</div>
+    </div>
+    <div class="entry-foot"><div class="foot-btns" style="margin-left:auto;"><button class="btn btn-outline" onclick="closeModal()">বন্ধ</button></div></div>`);
+  document.getElementById('modalBox').className = 'modal entry-modal';
+  setTimeout(()=>document.getElementById('rf_q')?.focus(), 0);
+}
+function scanReturnFinder(){ openScanner(t=>{ const i = document.getElementById('rf_q'); if(i){ i.value = t; rfSearch(); } }, {title:'ইনভয়েসের বারকোড স্ক্যান'}); }
+async function rfSearch(){
+  const q = (document.getElementById('rf_q').value||'').trim(), box = document.getElementById('rf_res'); if(!q) return;
+  box.textContent = '⏳ খোঁজা হচ্ছে...';
+  let rows = [];
+  try{
+    if(parseRefStart(q)){ const r = await fetchVoucherByRef(q); if(r && r.prefix==='INV') rows = r.docs; }
+    else {
+      const w = q.toLowerCase(), digits = q.replace(/\D/g,'');
+      const cust = DB.customers.filter(c=>c.name.toLowerCase().includes(w) || (digits.length>=3 && String(c.phone||'').replace(/\D/g,'').includes(digits))).slice(0,6);
+      const snaps = await Promise.all(cust.map(c=>fsDB.collection('erp_sales').where('customerId','==',c.id).limit(80).get()));
+      snaps.forEach(sn=>sn.docs.forEach(d=>rows.push(d.data())));
+    }
+  }catch(e){ box.textContent = 'খুঁজতে সমস্যা হয়েছে — আবার চেষ্টা করুন ('+userErr(e)+')'; return; }
+  rows.sort((a,b)=>b.id-a.id); rfRows = rows.slice(0,60);
+  if(!rfRows.length){ box.textContent = 'কোনো মেমো পাওয়া যায়নি।'; return; }
+  box.innerHTML = `<div class="tbl-wrap"><table><tr><th>ইনভয়েস</th><th>তারিখ</th><th>কাস্টমার</th><th class="num">মোট</th><th></th></tr>${rfRows.map(s=>{
+      const c = DB.customers.find(x=>x.id===s.customerId);
+      return `<tr><td>${refNo('INV',s.id)}</td><td>${fmtDate(s.date)}</td><td>${esc(s.customerName)}${c&&c.phone?'<br><small>'+esc(c.phone)+'</small>':''}</td><td class="num">${money(s.total)}</td>
+      <td>${s.returnedTotal>0?'<span class="pill warn">↩️ ফেরত আছে</span> ':''}<button class="btn btn-gold small-btn" onclick="rfPick(${s.id})">↩️ ফেরত</button></td></tr>`; }).join('')}</table></div>`;
+}
+function rfPick(id){
+  const s = rfRows.find(x=>x.id===id); if(!s) return;
+  rangeSalesRows = [s, ...rfRows.filter(x=>x.id!==id)];      // ফেরত-মোডাল বর্তমান তালিকা থেকে মেমো খোঁজে
+  openReturnModal(id);
 }

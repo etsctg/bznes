@@ -17,6 +17,7 @@ function renderSales(){
       <input type="date" id="saleTo" value="${todayStr()}" onchange="renderSalesTable()">
       <button class="btn btn-outline small-btn" onclick="document.getElementById('saleFrom').value='';document.getElementById('saleTo').value='';renderSalesTable();">সব সময়</button>
       ${voucherSearchHtml('sale')}
+      <button class="btn btn-outline small-btn" onclick="openReturnFinder()" title="কাস্টমারের নাম/মোবাইল/মেমো নম্বর দিয়ে খুঁজে বিক্রয় ফেরত নিন">↩️ ফেরত নিন</button>
       <select id="saleViewMode" onchange="renderSalesTable()">
         <option value="invoice">ভিউ: ইনভয়েস-ভিত্তিক</option>
         <option value="items">ভিউ: পণ্য-ভিত্তিক রিপোর্ট</option>
@@ -184,8 +185,9 @@ function quickAddParty(kind){
   const name = nameEl.value.trim();
   if(!name){ alert('নাম লিখুন'); return; }
   const phone = phoneEl.value.trim();
+  const addr = (document.getElementById(isSale?'sf_newCustAddr':'pf_newSupAddr')||{value:''}).value.trim();
   const newId = genId();
-  const rec = {id:newId, name, phone, due:0};
+  const rec = {id:newId, name, phone, address:addr, due:0};
   const coll = isSale?'erp_customers':'erp_suppliers';
   (isSale?DB.customers:DB.suppliers).push(rec);
   fireWrite(fsDB.collection(coll).doc(String(newId)).set(rec), isSale?'নতুন কাস্টমার':'নতুন সাপ্লায়ার');
@@ -196,7 +198,7 @@ function quickAddParty(kind){
     selectEl.appendChild(opt);
     selectEl.value = String(newId);
   }
-  nameEl.value=''; phoneEl.value='';
+  nameEl.value=''; phoneEl.value=''; { const a = document.getElementById(isSale?'sf_newCustAddr':'pf_newSupAddr'); if(a) a.value=''; }
   toggleQuickAddParty(kind);
 }
 
@@ -211,7 +213,7 @@ function openSaleModal(editId){
     if(!canEditVoucher(existing)){ alert('আপনি শুধু নিজের তৈরি করা এন্ট্রি এডিট করতে পারবেন (ম্যানেজার/এডমিন সবগুলো করতে পারবেন)।'); return; }
   }
   editingSaleId = editId || null;
-  saleCart = existing ? existing.items.map(it=>({productId:it.productId, qty:it.qty, ...(it.dispUnit?{dispQty:it.dispQty,dispUnit:it.dispUnit,dispPrice:it.dispPrice}:{})})) : [];
+  saleCart = existing ? existing.items.map(it=>({productId:it.productId, qty:it.qty, price:it.price, ...(it.dispUnit?{dispQty:it.dispQty,dispUnit:it.dispUnit,dispPrice:it.dispPrice}:{}), ...(it.lotId?{lotId:it.lotId,shade:it.shade,batch:it.batch,buyPrice:it.buyPrice}:{}), ...(it.cut?{cut:it.cut,cutId:it.cutId}:{}), ...(it.remnantId?{remnantId:it.remnantId}:{})})) : [];
   entryReset('sale');
   openModal(`
     <div class="entry-head"><h3>${existing?`বিক্রয় এডিট করুন — ${refNo('INV', existing.id)}`:'🧾 নতুন বিক্রয় এন্ট্রি'}</h3></div>
@@ -222,7 +224,7 @@ function openSaleModal(editId){
       <div><label>তারিখ</label><input id="sf_date" type="date" value="${existing?existing.date:todayStr()}"></div>
       <div><label>কাস্টমার</label>
         <div style="display:flex;gap:6px;">
-          <select id="sf_customer" style="flex:1;min-width:0;">${(existing && !DB.customers.find(c=>c.id===existing.customerId)) ? `<option value="${existing.customerId}" selected>⚠ ${esc(existing.customerName)} (মুছে ফেলা)</option>` : ''}${DB.customers.map(c=>`<option value="${c.id}" ${existing&&existing.customerId===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select>
+          <select id="sf_customer" style="flex:1;min-width:0;">${(existing && !DB.customers.find(c=>c.id===existing.customerId)) ? `<option value="${existing.customerId}" selected>⚠ ${esc(existing.customerName)} (মুছে ফেলা)</option>` : ''}${DB.customers.map(c=>`<option value="${c.id}" ${existing&&existing.customerId===c.id?'selected':''}>${esc(c.name)}${c.phone?' • '+esc(c.phone):''}</option>`).join('')}</select>
           <button type="button" class="btn btn-outline small-btn" style="flex:0 0 auto;" onclick="toggleQuickAddParty('sale')" title="নতুন কাস্টমার যোগ করুন">+</button>
         </div>
         <div id="sf_quickAddBox" class="hidden" style="margin-top:8px;padding:9px;border:1px dashed var(--line);border-radius:8px;">
@@ -230,6 +232,7 @@ function openSaleModal(editId){
             <input type="text" id="sf_newCustName" placeholder="কাস্টমারের নাম">
             <input type="text" id="sf_newCustPhone" placeholder="মোবাইল নম্বর (ঐচ্ছিক)">
           </div>
+          <input type="text" id="sf_newCustAddr" placeholder="ঠিকানা (ঐচ্ছিক)" style="width:100%;margin-bottom:8px;">
           <div style="display:flex;gap:6px;justify-content:flex-end;">
             <button type="button" class="btn btn-outline small-btn" onclick="toggleQuickAddParty('sale')">বাতিল</button>
             <button type="button" class="btn btn-gold small-btn" onclick="quickAddParty('sale')">যোগ করুন</button>
@@ -246,10 +249,19 @@ function openSaleModal(editId){
         <div class="sugg-box hidden" id="saleEntSugg"></div>
       </div>
       <div class="eb-info" id="saleEntInfo"></div>
+      <div class="il-field hidden" id="saleEntLotWrap" style="margin:4px 0;"><label>📦 লট (শেড/ব্যাচ) / ✂️ রেমন্যান্ট</label><select id="saleEntLot" onchange="entryLotChanged('sale')" style="width:100%;"></select></div>
+      <div class="eb-info hidden" id="saleEntCut" style="border:1px dashed var(--border,#888);padding:6px 8px;border-radius:8px;">
+        <div id="saleEntCutTxt"></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px;">
+          <input type="number" step="any" min="0" id="saleEntCutWaste" placeholder="কাটার অপচয় (SFT, ঐচ্ছিক)" oninput="entryUpdateSub('sale')" style="flex:1;min-width:130px;">
+          <input type="text" id="saleEntCutLoc" placeholder="রেমন্যান্ট রাখার জায়গা (ঐচ্ছিক)" style="flex:1;min-width:130px;">
+          <input type="text" id="saleEntCutSize" placeholder="অবশিষ্টের মাপ/নোট (ঐচ্ছিক)" style="flex:1;min-width:130px;">
+        </div>
+      </div>
       <div class="eb-row">
         <div class="il-field"><label>পরিমাণ</label><div class="qty-unit"><input class="il-qty" type="number" inputmode="decimal" min="0" step="any" id="saleEntQty" placeholder="১"
-          oninput="entryUpdateSub('sale')" onkeydown="entryQtyKeydown(event,'sale')" onfocus="this.select()"><select class="il-unit hidden" id="saleEntUnit" onchange="entryUnitChanged('sale')"></select></div></div>
-        <div class="il-field"><label>দর</label><input class="il-price" readonly id="saleEntPrice" tabindex="-1"></div>
+          oninput="entryUpdateSub('sale')" onkeydown="entryQtyKeydown(event,'sale')" onfocus="this.select()"><select class="il-unit hidden" id="saleEntUnit" onchange="entryUnitChanged('sale')"></select><input class="il-qty hidden" type="number" inputmode="decimal" min="0" step="any" id="saleEntExtra" title="খুচরা (প্রধান এককে) — যেমন ২ বক্স + ১ পিস" oninput="entryUpdateSub('sale')" onkeydown="if(event.key==='Enter'){event.preventDefault();entryAdd('sale');}" onfocus="this.select()" style="width:70px;"></div></div>
+        <div class="il-field"><label>দর</label><input class="il-price" ${can('editPrice')?'type="number" inputmode="decimal" min="0" step="any" oninput="entryUpdateSub(\'sale\')" onfocus="this.select()" onkeydown="if(event.key===\'Enter\'){event.preventDefault();entryAdd(\'sale\');}" title="দাম বদলানো যাবে"':'type="text" readonly tabindex="-1"'} id="saleEntPrice"></div>
         <div class="il-field il-sub-field"><label>সাবটোটাল</label><input class="il-subtotal" readonly id="saleEntSub" tabindex="-1"></div>
         <button type="button" class="btn btn-gold eb-add" onclick="entryAdd('sale')">➕ যোগ (Enter)</button>
       </div>
@@ -259,10 +271,11 @@ function openSaleModal(editId){
     <div class="sum-compact">
       <div class="sum-line"><span>সাবটোটাল</span><b id="sf_subtotal">৳0</b></div>
       <div class="sum-inputs">
-        <div><label>ডিসকাউন্ট %</label><input id="sf_discPct" type="number" inputmode="decimal" min="0" max="100" value="${existing?existing.discountPercent||0:0}" oninput="calcSaleTotal('pct')" onfocus="this.select()"></div>
-        <div><label>ডিসকাউন্ট ৳</label><input id="sf_discAmt" type="number" inputmode="decimal" min="0" value="${existing?existing.discount||0:0}" oninput="calcSaleTotal('amt')" onfocus="this.select()"></div>
+        <div><label>ডিসকাউন্ট %</label><input id="sf_discPct" ${can('discount')?'':'disabled'} type="number" inputmode="decimal" min="0" max="100" value="${existing?existing.discountPercent||0:0}" oninput="calcSaleTotal('pct')" onfocus="this.select()"></div>
+        <div><label>ডিসকাউন্ট ৳</label><input id="sf_discAmt" ${can('discount')?'':'disabled'} type="number" inputmode="decimal" min="0" value="${existing?existing.discount||0:0}" oninput="calcSaleTotal('amt')" onfocus="this.select()"></div>
         <div><label>জমা ৳ (Enter=সেভ)</label><input id="sf_paid" type="number" inputmode="decimal" value="${existing?r2(existing.paid+(existing.changeGiven||0)):0}" oninput="calcSaleTotal()" onfocus="this.select()" onkeydown="if(event.key==='Enter'){event.preventDefault();saveSale();}"></div>
       </div>
+      ${payMethodHtml('sf', existing&&existing.payMethod, existing&&existing.payChannel)}
     </div>
     </div>
     <div class="entry-foot">

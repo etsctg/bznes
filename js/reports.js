@@ -73,6 +73,7 @@ function renderReportBody(){
   if(repTab==='daily') return renderRepDaily();
   if(repTab==='product') return renderRepHeavy('product');
   if(repTab==='party') return renderRepHeavy('party');
+  if(typeof invRepRender==='function' && ['inv','tiles','cut','move','catp'].includes(repTab)) return invRepRender(repTab);   // ৩.১৯ ইনভেন্টরি রিপোর্ট
   return renderRepSummary();
 }
 /* ---------- ১. সারসংক্ষেপ ---------- */

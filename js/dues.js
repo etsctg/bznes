@@ -20,20 +20,20 @@ function renderDues(){
         <h3>👤 কাস্টমার পাওনা (আপনি পাবেন)</h3>
         <div class="toolbar"><button class="btn btn-outline small-btn" onclick="openPartyModal('customer')">+ নতুন কাস্টমার</button></div>
         <div class="tbl-wrap"><table>
-          <tr><th>নাম</th><th>ফোন</th><th class="num">বাকি</th><th></th></tr>
-          ${DB.customers.map(c=>`<tr><td>${esc(c.name)}</td><td>${esc(c.phone||'-')}</td>
+          <tr><th>নাম</th><th>ফোন</th><th>ঠিকানা</th><th class="num">বাকি</th><th></th></tr>
+          ${DB.customers.map(c=>`<tr><td>${esc(c.name)}</td><td>${esc(c.phone||'-')}</td><td>${esc(c.address||'-')}</td>
             <td class="num" style="color:${c.due>0?'var(--warn-text)':'var(--success)'}">${money(c.due||0)}</td>
-            <td>${c.due>0?`<button class="btn btn-outline small-btn" onclick="openCollectDueModal('customer',${c.id})">জমা নিন</button>`:'<span class="pill ok">পরিশোধিত</span>'}${hasAccess('manager')?` <button class="icon-btn" onclick="deleteParty('customer',${c.id})" title="কাস্টমার মুছুন">🗑️</button>`:''}</td></tr>`).join('')}
+            <td>${c.due>0?`<button class="btn btn-outline small-btn" onclick="openCollectDueModal('customer',${c.id})">জমা নিন</button>`:'<span class="pill ok">পরিশোধিত</span>'}<button class="icon-btn" onclick="openPartyEditModal('customer',${c.id})" title="এডিট">✏️</button>${hasAccess('manager')?` <button class="icon-btn" onclick="deleteParty('customer',${c.id})" title="কাস্টমার মুছুন">🗑️</button>`:''}</td></tr>`).join('')}
         </table></div>
       </div>
       <div class="card">
         <h3>🏭 সাপ্লায়ার দেনা (আপনি দেবেন)</h3>
         <div class="toolbar"><button class="btn btn-outline small-btn" onclick="openPartyModal('supplier')">+ নতুন সাপ্লায়ার</button></div>
         <div class="tbl-wrap"><table>
-          <tr><th>নাম</th><th>ফোন</th><th class="num">বাকি</th><th></th></tr>
-          ${DB.suppliers.map(c=>`<tr><td>${esc(c.name)}</td><td>${esc(c.phone||'-')}</td>
+          <tr><th>নাম</th><th>ফোন</th><th>ঠিকানা</th><th class="num">বাকি</th><th></th></tr>
+          ${DB.suppliers.map(c=>`<tr><td>${esc(c.name)}</td><td>${esc(c.phone||'-')}</td><td>${esc(c.address||'-')}</td>
             <td class="num" style="color:${c.due>0?'var(--danger-text)':'var(--success)'}">${money(c.due||0)}</td>
-            <td>${c.due>0?`<button class="btn btn-outline small-btn" onclick="openCollectDueModal('supplier',${c.id})">পরিশোধ করুন</button>`:'<span class="pill ok">পরিশোধিত</span>'}${hasAccess('manager')?` <button class="icon-btn" onclick="deleteParty('supplier',${c.id})" title="সাপ্লায়ার মুছুন">🗑️</button>`:''}</td></tr>`).join('')}
+            <td>${c.due>0?`<button class="btn btn-outline small-btn" onclick="openCollectDueModal('supplier',${c.id})">পরিশোধ করুন</button>`:'<span class="pill ok">পরিশোধিত</span>'}<button class="icon-btn" onclick="openPartyEditModal('supplier',${c.id})" title="এডিট">✏️</button>${hasAccess('manager')?` <button class="icon-btn" onclick="deleteParty('supplier',${c.id})" title="সাপ্লায়ার মুছুন">🗑️</button>`:''}</td></tr>`).join('')}
         </table></div>
       </div>
     </div>
@@ -66,6 +66,7 @@ function openPartyModal(type){
     <h3>${type==='customer'?'নতুন কাস্টমার':'নতুন সাপ্লায়ার'} যোগ করুন</h3>
     <div class="form-row full"><label>নাম</label><input id="party_name"></div>
     <div class="form-row full"><label>ফোন নম্বর</label><input id="party_phone"></div>
+    <div class="form-row full"><label>ঠিকানা</label><input id="party_addr"></div>
     <div class="modal-actions">
       <button class="btn btn-outline" onclick="closeModal()">বাতিল</button>
       <button class="btn btn-gold" id="modalSaveBtn" onclick="saveParty('${type}')">সংরক্ষণ করুন</button>
@@ -73,13 +74,30 @@ function openPartyModal(type){
   `);
   setTimeout(()=>document.getElementById('party_name')?.focus(), 0);
 }
+function openPartyEditModal(type, id){
+  const list = type==='customer' ? DB.customers : DB.suppliers, p = list.find(x=>x.id===id); if(!p) return;
+  openModal(`
+    <h3>${type==='customer'?'কাস্টমার':'সাপ্লায়ার'} এডিট</h3>
+    <div class="form-row full"><label>নাম</label><input id="pe_name" value="${esc(p.name)}"></div>
+    <div class="form-row full"><label>ফোন নম্বর</label><input id="pe_phone" value="${esc(p.phone||'')}"></div>
+    <div class="form-row full"><label>ঠিকানা</label><input id="pe_addr" value="${esc(p.address||'')}"></div>
+    <div class="modal-actions"><button class="btn btn-outline" onclick="closeModal()">বাতিল</button><button class="btn btn-gold" onclick="savePartyEdit('${type}',${id})">সংরক্ষণ করুন</button></div>`);
+}
+function savePartyEdit(type, id){
+  const name = document.getElementById('pe_name').value.trim(); if(!name){ alert('নাম দিন'); return; }
+  const upd = {name, phone:document.getElementById('pe_phone').value.trim(), address:document.getElementById('pe_addr').value.trim()};
+  fireWrite(fsDB.collection(type==='customer'?'erp_customers':'erp_suppliers').doc(String(id)).update(upd), 'তথ্য আপডেট');
+  logAudit((type==='customer'?'কাস্টমার':'সাপ্লায়ার')+' তথ্য এডিট', name);
+  closeModal();
+}
 function saveParty(type){
   const name = document.getElementById('party_name').value.trim();
   if(!name){ alert('নাম দিন'); return; }
   const phone = document.getElementById('party_phone').value.trim();
+  const address = document.getElementById('party_addr').value.trim();
   const coll = type==='customer' ? 'erp_customers' : 'erp_suppliers';
   const newId = genId();
-  fireWrite(fsDB.collection(coll).doc(String(newId)).set({id:newId, name, phone, due:0}), 'নতুন '+(type==='customer'?'কাস্টমার':'সাপ্লায়ার'));
+  fireWrite(fsDB.collection(coll).doc(String(newId)).set({id:newId, name, phone, address, due:0}), 'নতুন '+(type==='customer'?'কাস্টমার':'সাপ্লায়ার'));
   closeModal();
 }
 /* বাকি জমা/পরিশোধ — একটা ছোট মোডাল, ডিফল্টভাবে পুরো বাকিটাই ভরা থাকে (চাইলে কমিয়ে
@@ -95,6 +113,7 @@ function openCollectDueModal(type, id){
       <label>কত টাকা ${type==='customer'?'জমা নিচ্ছেন':'পরিশোধ করছেন'}</label>
       <input id="due_amt" type="number" value="${p.due}" max="${p.due}" onkeydown="if(event.key==='Enter'){event.preventDefault();saveCollectDue('${type}',${id});}">
     </div>
+    ${payMethodHtml('dc')}
     <div class="modal-actions">
       <button class="btn btn-outline" onclick="closeModal()">বাতিল</button>
       <button class="btn btn-gold" id="modalSaveBtn" onclick="saveCollectDue('${type}',${id})">সংরক্ষণ করুন</button>
@@ -112,7 +131,7 @@ function saveCollectDue(type, id){
   const payId = genId();
   const paymentRec = {
     id:payId, type, partyId:id, partyName:p.name, amount:val, dueBefore, dueAfter,
-    date: todayStr(), at: new Date().toISOString(), by: currentUser?currentUser.name:''
+    date: todayStr(), at: new Date().toISOString(), by: currentUser?currentUser.name:'', ...readPayMethod('dc')
   };
   const batch = fsDB.batch();
   batch.update(fsDB.collection(coll).doc(String(id)), {due: _inc(-val)});
@@ -138,6 +157,7 @@ function openInvoicePaymentModal(voucherType, id){
       <label>কত টাকা ${isSale?'জমা নিচ্ছেন':'পরিশোধ করছেন'}</label>
       <input id="inv_pay_amt" type="number" value="${entry.due}" max="${entry.due}" onkeydown="if(event.key==='Enter'){event.preventDefault();saveInvoicePayment('${voucherType}',${id});}">
     </div>
+    ${payMethodHtml('ip')}
     <div class="modal-actions">
       <button class="btn btn-outline" onclick="closeModal()">বাতিল</button>
       <button class="btn btn-gold" onclick="saveInvoicePayment('${voucherType}',${id})">সংরক্ষণ করুন</button>
@@ -166,7 +186,7 @@ function saveInvoicePayment(voucherType, id){
     id:payId, type: isSale?'customer':'supplier', partyId, partyName: isSale?entry.customerName:entry.supplierName,
     amount:val, dueBefore: entry.due, dueAfter: newDue,
     voucherType, voucherId: id, voucherRef,
-    date: todayStr(), at: new Date().toISOString(), by: currentUser?currentUser.name:''
+    date: todayStr(), at: new Date().toISOString(), by: currentUser?currentUser.name:'', ...readPayMethod('ip')
   };
 
   const batch = fsDB.batch();

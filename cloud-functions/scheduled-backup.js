@@ -42,8 +42,14 @@ admin.initializeApp();
 const COLLECTIONS = [
   'erp_products', 'erp_customers', 'erp_suppliers',
   'erp_sales', 'erp_purchases', 'erp_expenses',
-  'erp_users', 'erp_returns', 'erp_due_payments'
+  'erp_users', 'erp_returns', 'erp_due_payments',
+  // ৩.১৯: নতুন কালেকশন (রিস্টোরের কী-র নামের সাথে মেলাতে নিচে KEY_OVERRIDE)
+  'erp_stock_ledger', 'erp_product_lots', 'erp_remnants', 'erp_cutting', 'erp_damage', 'erp_stock_adjustments'
 ];
+const KEY_OVERRIDE = {
+  erp_stock_ledger: 'stockLedger', erp_product_lots: 'lots', erp_remnants: 'remnants', erp_cutting: 'cuttings',
+  erp_damage: 'damages', erp_stock_adjustments: 'stockAdjustments'
+};
 
 exports.dailyBackup = onSchedule(
   { schedule: '0 2 * * *', timeZone: 'Asia/Dhaka', region: 'asia-south1' },
@@ -54,7 +60,7 @@ exports.dailyBackup = onSchedule(
     for (const name of COLLECTIONS) {
       const snap = await db.collection(name).get();
       // ব্যাকআপ-রিস্টোর ফিচারটা 'sales'/'purchases'/... (বহুবচন, erp_ ছাড়া) নাম আশা করে
-      const key = name.replace('erp_', '');
+      const key = KEY_OVERRIDE[name] || name.replace('erp_', '');
       backup[key] = snap.docs.map(d => d.data());
     }
 

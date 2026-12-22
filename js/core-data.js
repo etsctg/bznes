@@ -17,7 +17,7 @@ let currentUser = null;
 let currentPage = 'dashboard';
 
 let DB = {
-  products:[], customers:[], suppliers:[], sales:[], purchases:[], expenses:[], users:[],
+  products:[], customers:[], suppliers:[], sales:[], purchases:[], expenses:[], users:[], lots:[], remnants:[], cuttings:[],
   settings:{shopName:'ব্যবসা ম্যানেজার',address:'',phone:'',footer:'ধন্যবাদান্তে, আপনার ব্যবসা প্রতিষ্ঠান।',paperSize:'a4'},
   statsAlltime:{totalSales:0, totalPurchase:0, totalExpense:0, totalCogs:0, salesCount:0, purchaseCount:0},
   dayStatsCache: {} // date(yyyy-mm-dd) -> {salesTotal,purchaseTotal,expenseTotal,cogs}
@@ -101,6 +101,7 @@ function fireWrite(promise, label){
     pendingWriteCount = Math.max(0, pendingWriteCount-1);
     updateConnBadge();
     console.error(label, err);
+    if(err && err.code==='erp-guard'){ alert('⛔ "'+label+'" সেভ হয়নি।\n'+err.message); return; }
     alert(`⚠️ "${label}" সিঙ্ক করতে সমস্যা হয়েছে (${userErr(err)})\nইন্টারনেট সংযোগ থাকলে এটা এমনিতেই আবার চেষ্টা করবে।`);
   });
 }
@@ -267,13 +268,16 @@ function applyStatsDelta(batch, date, deltas){
    কারণে বাড়লো/কমলো তার ট্রেস রাখা হয়। স্টকে গরমিল দেখা দিলে "স্টক ম্যানেজমেন্ট"
    পেজ থেকে যেকোনো পণ্যের 🕓 হিস্টোরি বাটনে চেপে পুরো লেনদেনের তালিকা
    (কোন ক্রয়/বিক্রয় ভাউচার থেকে কত পরিমাণ যোগ/বিয়োগ হয়েছে) দেখা যায়। */
-function logStockMove(batch, {productId, qty, type, refType, refId, date}){
+function logStockMove(batch, {productId, qty, type, refType, refId, date, lot, noStock, lotOnly}){
   const ref = fsDB.collection('erp_stock_moves').doc();
   batch.set(ref, {
     productId, qty, type, refType, refId, date,
     at: new Date().toISOString(), by: currentUser?currentUser.name:''
   });
+  if(batch && typeof batch.ledgerMove==='function') batch.ledgerMove({productId, qty, type, refType, refId, date, lot, noStock, lotOnly});   // ৩.১৯: স্টক-লেজারে একই মুভ
 }
+/* ৩.১৯: ক্রয়/বিক্রয়/রিটার্নে fsDB.batch()-এর বদলে — স্টক-গার্ড ও লেজারসহ অ্যাটমিক ব্যাচ। Ledger লোড না হলে সাধারণ ব্যাচে ফিরে যায় */
+function erpBatch(opId){ return (typeof Ledger!=='undefined' && Ledger.erpBatch) ? Ledger.erpBatch(fsDB, opId) : fsDB.batch(); }
 async function loadStockMoves(productId){
   try{
     const snap = await fsDB.collection('erp_stock_moves').where('productId','==',productId).limit(1000).get();   // orderBy বাদ — কম্পোজিট ইনডেক্স লাগে না; ক্লায়েন্টে সাজানো হয়
@@ -472,7 +476,7 @@ function syncTopbar(){
 let statsStale = false;
 let pageHostId = 'mainArea';
 function pageHost(){ return document.getElementById(pageHostId) || document.getElementById('mainArea'); }
-const APP_VERSION = '3.17.0';
+const APP_VERSION = '3.19.0';
 (function(){ const e=document.getElementById('appVerTxt'); if(e) e.textContent = APP_VERSION; })();
 const ROLE_LEVEL = {user:1, manager:2, director:3, admin:4};
 function hasAccess(minRole){ return ROLE_LEVEL[currentUser.role] >= ROLE_LEVEL[minRole]; }
@@ -505,6 +509,8 @@ function refreshUnitList(){
   dl.innerHTML = unitList().map(u=>`<option value="${esc(u)}">`).join('');
 }
 const ADMIN_PERM_DEFS = [
+  {k:'editPrice',     label:'বিক্রয়ের মেমোতে দাম এডিট',            hint:'মেমো তৈরির সময় পণ্যের দর বদলানো',                                              def:true},
+  {k:'discount',      label:'বিক্রয়ে ডিসকাউন্ট দেওয়া',              hint:'টিক না থাকলে ডিসকাউন্ট ঘর বন্ধ',                                                def:true},
   {k:'units',         label:'এককের তালিকা পরিবর্তন',               hint:'পিস/কেজি/লিটার… যোগ, নাম বদল, বাদ দেওয়া',                                        def:true},
   {k:'users',         label:'ইউজার ম্যানেজমেন্ট',                 hint:'নতুন ইউজার, রোল বদল, পাসওয়ার্ড রিসেট, লগইন বন্ধ/মোছা — সুপার এডমিন বাদে সবার',   def:true},
   {k:'backup',        label:'ব্যাকআপ ডাউনলোড ও হিসাব পুনঃগণনা',   hint:'রিস্টোর ও সম্পূর্ণ ডেটা মোছা সবসময় শুধু সুপার এডমিন',                         def:true},
@@ -513,19 +519,24 @@ const ADMIN_PERM_DEFS = [
   {k:'licenseManage', label:'লাইসেন্স কী বসানো ও ডিভাইস সরানো',   hint:'নবায়নের কী পেস্ট এবং পুরনো ডিভাইস মুছে দেওয়া',                                 def:false},
   {k:'reports',       label:'লাভ-ক্ষতির রিপোর্ট দেখা',             hint:'মেনুর "রিপোর্ট" পেজ',                                                           def:true}
 ];
+/* কম-ক্ষমতার রোল (ম্যানেজার/ইউজার)-এর দায়িত্ব — এডমিন/সুপার এডমিন টিকমার্কে কম-বেশি করেন (সেটিংস → দায়িত্ব নির্ধারণ) */
+const LOW_PERM_DEFS = [
+  {k:'editPrice', label:'বিক্রয়ের মেমোতে দাম এডিট',     hint:'টিক না থাকলে পণ্যের নির্ধারিত বিক্রয়মূল্যই বসবে, বদলানো যাবে না', def:{manager:true,  user:false}},
+  {k:'discount',  label:'বিক্রয়ে ডিসকাউন্ট দেওয়া',       hint:'টিক না থাকলে ডিসকাউন্ট ঘর বন্ধ থাকবে',                         def:{manager:true,  user:true}}
+];
+const ROLE_PERM_TARGETS = ['manager','user'];
 function can(perm){
   if(!currentUser) return false;
-  if(currentUser.role==='admin') return true;                 // সুপার এডমিনের সব ক্ষমতা
-  if(currentUser.role!=='director') return false;
-  const d = ADMIN_PERM_DEFS.find(x=>x.k===perm); if(!d) return false;
-  const v = DB.settings && DB.settings.adminPerms ? DB.settings.adminPerms[perm] : undefined;
-  return v===undefined ? d.def : !!v;
-}
-/* সুপার এডমিনের নাম/কাজ অন্য কোনো রোলের কাছে দেখানো হয় না (ভাউচারের "এন্ট্রি করেছেন", রসিদের "গ্রহণ করেছেন", স্টক-হিস্টোরি ইত্যাদিতে) */
-function maskUser(name){
-  if(!name || !currentUser || currentUser.role==='admin') return name||'';
-  if(name===SUPER_USER.name) return '';
-  return DB.users.some(u=>u.role==='admin' && u.name===name) ? '' : name;
+  const role = currentUser.role; if(role==='admin') return true;       // সুপার এডমিনের সব ক্ষমতা
+  const st = DB.settings || {};
+  if(role==='director'){
+    const d = ADMIN_PERM_DEFS.find(x=>x.k===perm); if(!d) return false;
+    const v = st.adminPerms ? st.adminPerms[perm] : undefined;
+    return v===undefined ? d.def : !!v;
+  }
+  const d = LOW_PERM_DEFS.find(x=>x.k===perm); if(!d) return false;
+  const v = st.rolePerms && st.rolePerms[role] ? st.rolePerms[role][perm] : undefined;
+  return v===undefined ? !!d.def[role] : !!v;
 }
 function canViewPage(p){ return p.key==='reports' && currentUser.role==='director' ? can('reports') : hasAccess(p.minView); }
 
