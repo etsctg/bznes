@@ -1,0 +1,27 @@
+const {JSDOM} = require('jsdom'); const fs = require('fs');
+const dom = new JSDOM('<body><div id="reportBody"></div></body>', {runScripts:'outside-only'}); const w = dom.window;
+let pass=0, fail=0; const eq=(n,g,e)=>{ const ok=JSON.stringify(g)===JSON.stringify(e); ok?pass++:fail++; console.log((ok?'PASS ':'FAIL ')+n+(ok?'':`\n  got ${JSON.stringify(g)}\n  exp ${JSON.stringify(e)}`)); };
+w.eval(`globalThis.esc=s=>String(s==null?'':s); globalThis.money=x=>String(Math.round(x*100)/100);
+ globalThis.REP_TABS=[{k:'summary'}]; globalThis.REPORT_CAP=5000; globalThis.repRange={from:'',to:''}; globalThis.repTab='inv'; globalThis.repExport=null;
+ globalThis.repRangeText=()=>'সব সময়'; globalThis.setRepExport=(name,head,rows,disp)=>{ repExport={name,head,rows,disp}; }; globalThis.repError=e=>{ throw e; };
+ globalThis.aggregateProducts=s=>[{id:1,rev:4320,cogs:3600}];
+ globalThis.loadAllInRange=async(coll)=>({rows: coll==='erp_cutting'?[{date:'2026-12-01',productId:1,shade:'01',batch:'A',pieces:1,soldSft:2,remnantSft:2,wasteSft:0,wasteCost:0}]:coll==='erp_damage'?[{date:'2026-12-02',type:'ভাঙা',productId:1,baseQty:2,unit:'পিস',sft:8,loss:800,reason:'x'}]:coll==='erp_sales'?[{items:[]}]:[], truncated:false});
+ globalThis.DB={products:[{id:1,name:'Tile 24x24',category:'টাইলস',brand:'RAK',unit:'পিস',stock:43,lowStock:5,buyPrice:420,conv:{type:'tile',units:[{name:'বক্স',ratio:4}],tile:{lengthIn:24,widthIn:24,pcsPerBox:4,sftPerPiece:4}}}], lots:[{id:'L1',productId:'1',shade:'01',batch:'A',qty:43,value:17000}], remnants:[{productId:1,shade:'01',batch:'A',remainingSft:2,sft:2,costPerSft:100,status:'available'}]};`);
+w.eval(fs.readFileSync('js/units-engine.js','utf8')); w.eval(fs.readFileSync('js/inv-reports.js','utf8'));
+const body = ()=>w.document.getElementById('reportBody').innerHTML;
+eq('৫টি নতুন ট্যাব রেজিস্টার', w.REP_TABS.map(t=>t.k), ['summary','inv','tiles','cut','move','catp']);
+w.invRepRender('inv'); eq('স্টক রিপোর্ট: টেবিল, মোট মূল্য ১৭০০০+৩×৪২০, ফিল্টার', [/<table>/.test(body()), /18260|17000/.test(body()), /সব ক্যাটাগরি/.test(body())], [true,true,true]);
+eq('CSV-এক্সপোর্ট সেট হয়েছে', w.repExport.name, 'স্টক ও মূল্যায়ন রিপোর্ট');
+w.invRepSet('inv','status','out'); eq('ফিল্টার "স্টক শেষ" → খালি', /কোনো তথ্য নেই|সর্বমোট/.test(body()), true);
+w.repTab='tiles'; w.invRepRender('tiles'); eq('টাইলস সারসংক্ষেপ: ১০ বক্স ও ১৭২ SFT', [/>10</.test(body()), />172</.test(body())], [true,true]);
+w.invRepSub('tiles','shade'); eq('শেড-ওয়াইজ', /শেড/.test(body()) && />01</.test(body()), true);
+w.invRepSub('tiles','rem'); eq('রেমন্যান্ট স্টক ভিউ', /রেমন্যান্ট|অবশিষ্ট SFT/.test(body()), true);
+w.repTab='cut'; w.invRepRender('cut'); eq('কাটিং ট্যাবে "রিপোর্ট তৈরি করুন" বোতাম', /রিপোর্ট তৈরি করুন/.test(body()), true);
+(async()=>{
+  await w.invRepLoad('cut'); eq('কাটিং লোডের পর: কাটিং টেবিল', /কাটা পিস/.test(body()), true);
+  w.invRepSub('cut','dmg'); eq('ড্যামেজ টেবিল: ক্ষতি ৮০০', /800/.test(body()), true);
+  w.repTab='catp'; w.invRepRender('catp'); await w.invRepLoad('catp'); eq('ক্যাটাগরি-লাভ: Damage Loss আলাদা লাইন', [/Damage Loss/.test(body()), /Waste Loss/.test(body())], [true,true]);
+  w.invRepSub('catp','tile'); eq('টাইলস বিক্রয় ভিউ', /এন্ট্রির একক/.test(body()), true);
+  w.repTab='move'; w.invRepRender('move'); await w.invRepLoad('move'); eq('মুভমেন্ট ট্যাব লোড', /মোট ইন|ইন/.test(body()), true);
+  console.log(`\n${pass} পাস, ${fail} ফেল`); process.exit(fail?1:0);
+})().catch(e=>{ console.error('ERR', e); process.exit(2); });

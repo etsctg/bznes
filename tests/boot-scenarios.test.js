@@ -1,0 +1,20 @@
+/* আসল index.html + আসল সব স্ক্রিপ্ট + আসল config.js দিয়ে বুট চালানো; শুধু Firebase নকল (boot-fb-stub.js)। কোথায় আটকে গেলে কী দেখায় তা যাচাই। */
+const {execFileSync} = require('child_process'); const fs = require('fs'); const path = require('path'); const os = require('os');
+let pass=0, fail=0; const ok=(n,c,extra)=>{ c?pass++:fail++; console.log((c?'PASS ':'FAIL ')+n+(c?'':'\n  '+extra)); };
+const ROOT = path.resolve(__dirname,'..');
+const USERS = {"erp_users/1":{"id":1,"username":"admin","name":"A","role":"admin","pass":"x"}};
+const run = (root, seed) => execFileSync('node',[path.join(__dirname,'boot-real.js'), root, 'ok', JSON.stringify(seed)],{encoding:'utf8'});
+let o = run(ROOT,{docs:USERS});
+ok('স্বাভাবিক: লগইন স্ক্রিনে পৌঁছায়', /loginScreen = flex/.test(o), o);
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(),'erp-')); fs.cpSync(ROOT,tmp,{recursive:true,filter:s=>!/node_modules|\.git/.test(s)}); fs.rmSync(path.join(tmp,'config.js'));
+o = run(tmp,{docs:USERS});
+ok('config.js না থাকলে: নীরবে ঝুলে না থেকে স্পষ্ট কারণ ও বোতাম', /config\.js লোড হয়নি/.test(o) && /আবার চেষ্টা/.test(o) && /config\.js: ❌/.test(o), o);
+o = run(ROOT,{docs:USERS, persistHang:true});
+ok('enablePersistence ঝুলে গেলেও সময়সীমার পর চালু হয়', /loginScreen = flex/.test(o), o);
+o = run(ROOT,{docs:USERS, denied:['erp_stock_ledger','erp_product_lots','erp_remnants','erp_cutting','erp_damage','erp_stock_adjustments']});
+ok('পুরনো Rules: লগইন চলে, কিন্তু "Rules পুরনো" লাল ব্যানার আসে', /loginScreen = flex/.test(o) && /rulesBanner = .*Rules পুরনো/.test(o), o);
+o = run(ROOT,{docs:USERS, denied:['erp_product_lots','erp_remnants','erp_cutting']});
+ok('শুধু লট/রেমন্যান্ট/কাটিং বন্ধ থাকলেও বুট আটকায় না', /loginScreen = flex/.test(o) && /rulesBanner/.test(o), o);
+o = run(ROOT,{docs:USERS, hangGets:['erp_settings']});
+ok('লাইসেন্স-ধাপে ঝুলে থাকলে "ধাপ: লাইসেন্স যাচাই" নির্ণয় দেখায়', /ধাপ: লাইসেন্স যাচাই/.test(o) && /bootDiag/.test(o), o);
+console.log(`\n${pass} পাস, ${fail} ফেল`); process.exit(fail?1:0);
