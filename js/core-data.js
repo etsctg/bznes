@@ -102,6 +102,7 @@ function fireWrite(promise, label){
     updateConnBadge();
     console.error(label, err);
     if(err && err.code==='erp-guard'){ alert('⛔ "'+label+'" সেভ হয়নি।\n'+err.message); return; }
+    if(err && err.code==='permission-denied'){ alert('⛔ "'+label+'" সেভ হয়নি — Firestore Rules পুরনো/অসম্পূর্ণ (permission-denied)।\nবিক্রেতার লাইসেন্স ম্যানেজার থেকে নতুন "Rules কপি" করে Firebase Console → Firestore → Rules-এ Publish করুন।'); return; }
     alert(`⚠️ "${label}" সিঙ্ক করতে সমস্যা হয়েছে (${userErr(err)})\nইন্টারনেট সংযোগ থাকলে এটা এমনিতেই আবার চেষ্টা করবে।`);
   });
 }
@@ -476,7 +477,7 @@ function syncTopbar(){
 let statsStale = false;
 let pageHostId = 'mainArea';
 function pageHost(){ return document.getElementById(pageHostId) || document.getElementById('mainArea'); }
-const APP_VERSION = '3.19.0';
+const APP_VERSION = '3.19.1';
 (function(){ const e=document.getElementById('appVerTxt'); if(e) e.textContent = APP_VERSION; })();
 const ROLE_LEVEL = {user:1, manager:2, director:3, admin:4};
 function hasAccess(minRole){ return ROLE_LEVEL[currentUser.role] >= ROLE_LEVEL[minRole]; }

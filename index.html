@@ -14,6 +14,17 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="ব্যবসা ম্যানেজার">
 <script>
+/* ৩.১৯.১: বুট-নির্ণয় — কোনো স্ক্রিপ্ট লোড/চালাতে ব্যর্থ হলে সেটা মনে রাখে (বুট-স্ক্রিনে আটকে গেলে কারণ দেখানোর জন্য) */
+window.__bootErrs = [];
+window.addEventListener('error', function(e){
+  try{
+    if(e.target && e.target !== window && (e.target.src || e.target.href)){ var u = String(e.target.src || e.target.href); if(u.indexOf('fonts.g')<0) window.__bootErrs.push('লোড হয়নি: ' + u.split('/').slice(-2).join('/')); }
+    else window.__bootErrs.push(String(e.message||'ত্রুটি') + ' @ ' + String(e.filename||'').split('/').pop() + ':' + (e.lineno||0));
+  }catch(_){}
+}, true);
+window.addEventListener('unhandledrejection', function(e){ try{ window.__bootErrs.push('প্রমিস-ত্রুটি: ' + String((e.reason && (e.reason.message||e.reason.code)) || e.reason).slice(0,160)); }catch(_){} });
+</script>
+<script>
 /* থিম আগে থেকেই প্রয়োগ করা হয় (CSS আসার আগে) যাতে পেজ লোডের সময় রং ঝলক (flash) না করে */
 (function(){
   try{

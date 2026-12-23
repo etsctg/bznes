@@ -102,62 +102,127 @@ function renderLoginHint(){
 }
 
 /* ================= INIT / BOOT ================= */
+/* ---- ৩.১৯.১: বুট-ধাপ ট্র্যাকিং ও "আটকে গেলে কারণ দেখাও" ---- */
+let __bootStep = 'শুরু', __bootStepAt = Date.now(), __bootFinal = false;
+const BOOT_WATCHDOG_MS = window.__BOOT_WATCHDOG_MS || 15000, PERSIST_TIMEOUT_MS = window.__PERSIST_TIMEOUT_MS || 7000;
+function bootStep(t){ __bootStep = t; __bootStepAt = Date.now(); }
+function clearAppCaches(){
+  (async()=>{
+    try{ const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(r=>r.unregister())); }catch(e){}
+    try{ const ks = await caches.keys(); await Promise.all(ks.map(k=>caches.delete(k))); }catch(e){}
+    location.reload();
+  })();
+}
+function bootDiagHtml(){
+  const sdk = typeof firebase!=='undefined', cfg = (()=>{ try{ return typeof firebaseConfig!=='undefined' && !!firebaseConfig; }catch(e){ return false; } })();
+  const errs = (window.__bootErrs||[]).slice(-5).map(x=>'<li>'+esc(x)+'</li>').join('');
+  return `<div style="text-align:left;max-width:440px;margin:14px auto 0;font-size:12.5px;line-height:1.8;border:1px solid var(--border,#888);border-radius:10px;padding:10px 12px;">
+    <b>⏳ অ্যাপ শুরু হতে স্বাভাবিকের চেয়ে বেশি সময় লাগছে</b><br>
+    ধাপ: <b>${esc(__bootStep)}</b> • ইন্টারনেট: <b>${navigator.onLine?'আছে':'নেই'}</b><br>
+    Firebase SDK: <b>${sdk?'✅':'❌ লোড হয়নি (ইন্টারনেট/ব্লকার/CDN)'}</b> • config.js: <b>${cfg?'✅':'❌ লোড হয়নি বা ভুল'}</b>
+    ${errs?`<div style="margin-top:4px;color:var(--danger-text);">সংগৃহীত ত্রুটি:<ul style="margin:2px 0 0 18px;padding:0;">${errs}</ul></div>`:''}
+    <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-gold" onclick="location.reload()">🔄 আবার চেষ্টা</button><button class="btn btn-outline" onclick="clearAppCaches()">🧹 ক্যাশ পরিষ্কার করে চালু</button></div>
+    <div style="margin-top:6px;color:var(--muted);">সমস্যা থাকলে এই লেখাটির স্ক্রিনশট বিক্রেতাকে পাঠান।</div></div>`;
+}
+function bootFail(title, hint){
+  __bootFinal = true;
+  const el = document.getElementById('bootStatus'); if(!el) return;
+  el.innerHTML = `<div style="text-align:center;max-width:420px;margin:0 auto;line-height:1.9;"><b style="font-size:16px;">❌ ${esc(title)}</b><br><span style="font-size:13px;">${esc(hint||'')}</span></div>` + bootDiagHtml();
+}
+setInterval(()=>{
+  try{
+    if(__bootFinal) return;
+    const bs = document.getElementById('bootScreen'); if(!bs || bs.style.display==='none') return;
+    if(Date.now() - __bootStepAt < BOOT_WATCHDOG_MS) return;
+    const el = document.getElementById('bootStatus'); if(!el) return;
+    let d = document.getElementById('bootDiag');
+    if(!d){ d = document.createElement('div'); d.id = 'bootDiag'; el.parentNode.insertBefore(d, el.nextSibling); }
+    d.innerHTML = bootDiagHtml();
+  }catch(e){}
+}, 3000);
+/* বুটের পর: Firestore Rules ৩.১৯-এর নতুন কালেকশনের অনুমতি দিচ্ছে কিনা (পুরনো Rules থাকলে বিক্রয়/ক্রয় সেভ ব্যর্থ হবে) */
+async function checkRulesFreshness(){
+  try{
+    const colls = ['erp_stock_ledger','erp_product_lots','erp_remnants','erp_cutting','erp_damage','erp_stock_adjustments'], bad = [];
+    await Promise.all(colls.map(c=>fsDB.collection(c).limit(1).get().catch(e=>{ if(e && e.code==='permission-denied') bad.push(c); })));
+    if(!bad.length) return;
+    window.__rulesOutdated = bad;
+    if(document.getElementById('rulesBanner')) return;
+    const d = document.createElement('div'); d.id = 'rulesBanner';
+    d.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:99999;background:#7f1d1d;color:#fff;padding:9px 14px;font-size:13px;line-height:1.7;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.4);';
+    d.innerHTML = `⚠️ <b>Firestore Rules পুরনো</b> — নতুন ৩.১৯ অংশের অনুমতি নেই (${esc(bad.join(', '))})। <b>বিক্রয়/ক্রয় সেভ হবে না।</b> বিক্রেতার লাইসেন্স ম্যানেজার থেকে "Rules কপি" করে Firebase Console → Firestore → Rules-এ Publish করুন। <button style="margin-left:8px;padding:2px 10px;border-radius:6px;border:1px solid #fff;background:transparent;color:#fff;cursor:pointer;" onclick="document.getElementById('rulesBanner').remove()">বন্ধ</button>`;
+    document.body.appendChild(d);
+  }catch(e){ console.warn('Rules যাচাই ব্যর্থ:', e); }
+}
+
 async function bootApp(){
   const statusEl = document.getElementById('bootStatus');
   const setupEl = document.getElementById('bootSetup');
+  bootStep('শুরু'); statusEl.textContent = '⚙️ অ্যাপ চালু হচ্ছে...';
+
+  /* config.js বা Firebase SDK লোড না হলে আগে এখানেই আটকে নীরবে বসে থাকত — এখন কারণসহ দেখায় */
+  let cfgOk = false; try{ cfgOk = typeof firebaseConfig!=='undefined' && !!firebaseConfig; }catch(e){}
+  if(!cfgOk){ bootFail('config.js লোড হয়নি', 'config.js ফাইলটি অ্যাপের ফোল্ডারে (index.html-এর পাশে) আছে কিনা এবং ফাইলটি ভাঙা নয় কিনা দেখুন। লাইসেন্স ম্যানেজার থেকে নামানো ফাইলটির নাম অবশ্যই config.js হতে হবে।'); return; }
+  if(typeof firebase==='undefined'){ bootFail('Firebase লোড হয়নি', 'ইন্টারনেট সংযোগ/ফায়ারওয়াল/অ্যাডব্লকার দেখুন; এই ডিভাইসে প্রথমবার চালাতে ইন্টারনেট লাগে।'); return; }
 
   if(!firebaseConfig.apiKey || firebaseConfig.apiKey === 'YOUR_API_KEY'){
+    __bootFinal = true;
     statusEl.textContent = '';
     setupEl.classList.remove('hidden');
     return;
   }
 
   try{
-    fbApp = firebase.initializeApp(firebaseConfig);
+    bootStep('Firebase শুরু'); fbApp = firebase.initializeApp(firebaseConfig);
     await initAppCheck();
     fbAuth = firebase.auth();
     fsDB = firebase.firestore();
     /* কিছু নেটওয়ার্ক/প্রক্সিতে স্ট্রিমিং সংযোগ ('Listen' transport errored) বারবার ভেঙে যায় — সেক্ষেত্রে স্বয়ংক্রিয়ভাবে long-polling এ নেমে আসে */
     try{ fsDB.settings({experimentalAutoDetectLongPolling:true, merge:true}); }catch(e){ console.warn('Firestore settings:', e); }
 
+    bootStep('অফলাইন-ক্যাশ চালু');
     try{
-      await fsDB.enablePersistence({synchronizeTabs:true});
+      /* কখনো (অন্য ট্যাবে/পুরনো সংস্করণ খোলা থাকলে) এটি ঝুলে থাকতে পারে — তাই সময়সীমা দিয়ে ক্যাশ ছাড়াই এগোনো হয় */
+      await Promise.race([fsDB.enablePersistence({synchronizeTabs:true}), new Promise((_,rej)=>setTimeout(()=>rej({code:'timeout'}), PERSIST_TIMEOUT_MS))]);
     }catch(persErr){
-      console.warn('Offline persistence চালু করা যায়নি:', persErr.code);
+      console.warn('Offline persistence চালু করা যায়নি:', persErr && persErr.code);
     }
 
-    statusEl.textContent = '🔐 প্রমাণীকরণ করা হচ্ছে...';
+    bootStep('প্রমাণীকরণ'); statusEl.textContent = '🔐 প্রমাণীকরণ করা হচ্ছে...';
     await new Promise(resolve=>{
       const unsub = fbAuth.onAuthStateChanged(user=>{ unsub(); resolve(user); });
     });
     if(SHOP_AUTH_REQUIRED){
       if(fbAuth.currentUser && fbAuth.currentUser.isAnonymous){ await fbAuth.signOut(); }   // পুরনো বেনামী সেশন আর চলবে না
-      if(!fbAuth.currentUser){ await waitForShopLogin(); statusEl.textContent = '🔐 সংযোগ সম্পন্ন...'; }
+      if(!fbAuth.currentUser){ bootStep('দোকান-সংযোগ লগইন'); __bootFinal = true; await waitForShopLogin(); __bootFinal = false; bootStep('সংযোগ সম্পন্ন'); statusEl.textContent = '🔐 সংযোগ সম্পন্ন...'; }
     } else if(!fbAuth.currentUser){
       await fbAuth.signInAnonymously();
     }
 
     /* ---- লাইসেন্স/ডিভাইস গেট (ঐচ্ছিক — শুধু erp_license/current ডকুমেন্ট থাকলেই সক্রিয় হয়) ---- */
-    statusEl.textContent = '🔑 লাইসেন্স যাচাই করা হচ্ছে...';
+    bootStep('লাইসেন্স যাচাই'); statusEl.textContent = '🔑 লাইসেন্স যাচাই করা হচ্ছে...';
     const licCheck = await checkLicenseGate();
     if(!licCheck.ok){
+      __bootFinal = true;
       showLicenseBlockScreen(licCheck.reason, licCheck.lic);
       return;
     }
+    bootStep('ডিভাইস নিবন্ধন');
     const devCheck = await ensureDeviceRegistered(licCheck.lic);
     if(!devCheck.ok){
+      __bootFinal = true;
       showDeviceLimitBlockScreen(devCheck.count, devCheck.max);
       return;
     }
 
-    statusEl.textContent = '📦 প্রথমবার সেটআপ পরীক্ষা করা হচ্ছে...';
+    bootStep('প্রথমবার সেটআপ পরীক্ষা'); statusEl.textContent = '📦 প্রথমবার সেটআপ পরীক্ষা করা হচ্ছে...';
     const usersSnap = await fsDB.collection('erp_users').limit(1).get();
     if(usersSnap.empty){
       statusEl.textContent = '🌱 প্রাথমিক ডেটা তৈরি করা হচ্ছে...';
       firstRunInfo = await seedDefaults();
     } else { await removeLegacySuperDoc(); }
 
-    statusEl.textContent = '📦 ডেটা লোড করা হচ্ছে...';
+    bootStep('ডেটা লোড'); statusEl.textContent = '📦 ডেটা লোড করা হচ্ছে...';
     /* বিক্রয়/ক্রয় এখন সম্পূর্ণ কালেকশন চিরকাল লোড করে রাখা হয় না (লাখ লাখ এন্ট্রি হলে
        অ্যাপ ভারী/স্লো হয়ে যেত) — বরং শুধু "আজকের" এন্ট্রি রিয়েল-টাইম শোনা হয়;
        পুরনো তারিখ দেখতে চাইলে সেই মুহূর্তেই সেই রেঞ্জটুকু আলাদাভাবে লোড হয়
@@ -177,13 +242,16 @@ async function bootApp(){
       listenTodayPurchases(),
     ]);
 
+    __bootFinal = true;
     document.getElementById('bootScreen').style.display = 'none';
     document.getElementById('loginScreen').style.display = 'flex';
+    checkRulesFreshness();
     renderLoginHint();
     tryAutoLogin();
     document.getElementById('loginPass').addEventListener('keydown', e=>{ if(e.key==='Enter') doLogin(); });
   }catch(err){
     console.error(err);
+    __bootFinal = true;
     if(!navigator.onLine){
       statusEl.innerHTML = '📴 ইন্টারনেট সংযোগ নেই।<br><br>এই ডিভাইসে প্রথমবার চালু করতে অন্তত একবার ইন্টারনেট সংযোগ প্রয়োজন (এরপর থেকে অফলাইনেও কাজ করবে)।';
     } else if(err && (err.code==='permission-denied' || /insufficient permissions/i.test(err.message||''))){
