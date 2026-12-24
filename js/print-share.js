@@ -39,7 +39,7 @@ function waNumber(phone){
 function buildInvoiceModel(s){
   const items = s.items.map(it=>{
     const p = DB.products.find(pp=>pp.id===it.productId);
-    return {name: esc(p?p.name:'—'), qty: esc(itemQtyText(it,p)), rate: esc(itemRateText(it)), sub: money(r2(it.price*it.qty))};
+    return {name: esc(p?p.name:'—'), desc: esc(itemDesc(it)), qty: esc(itemQtyText(it,p)), rate: esc(itemRateText(it)), sub: money(r2(it.price*it.qty))};
   });
   const totals = [];
   if(s.discount){
@@ -68,7 +68,7 @@ function buildInvoiceModel(s){
 function buildPurchaseModel(pur){
   const items = pur.items.map(it=>{
     const p = DB.products.find(pp=>pp.id===it.productId);
-    return {name: esc(p?p.name+(p.color?' ('+p.color+')':''):'—'), qty: esc(itemQtyText(it,p)), rate: esc(itemRateText(it)), sub: money(r2(it.price*it.qty))};
+    return {name: esc(p?p.name+(p.color?' ('+p.color+')':''):'—'), desc: esc(itemDesc(it)), qty: esc(itemQtyText(it,p)), rate: esc(itemRateText(it)), sub: money(r2(it.price*it.qty))};
   });
   const supp = DB.suppliers.find(c=>c.id===pur.supplierId);
   const totals = [];

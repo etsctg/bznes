@@ -692,6 +692,14 @@ applyThemeIcon();
 function itemQtyText(it,p){ const u = p?p.unit:''; return it.dispUnit ? `${it.dispQty} ${it.dispUnit} (${it.qty} ${u})` : `${it.qty} ${u}`; }
 function itemRateText(it){ return (it.dispUnit && it.dispPrice!=null) ? `${money(it.dispPrice)}/${it.dispUnit}` : money(it.price); }
 function r2(x){ return Math.round((Number(x)||0)*100)/100; }
+/* সুপার এডমিনের নাম অন্য রোলের কাছে দেখানো হয় না */
+function maskUser(name){
+  if(!name) return '';
+  if(currentUser && currentUser.role==='admin') return name;
+  const hidden = (typeof SUPER_USER!=='undefined' && SUPER_USER && name===SUPER_USER.name) || (DB.users||[]).some(u=>u.role==='admin' && u.name===name);
+  return hidden ? '' : name;
+}
+function itemDesc(it){ const p = DB.products.find(x=>x.id==it.productId); return String(it.desc!=null ? it.desc : ((p&&p.desc)||'')); }
 function money(n){ n = Number(n)||0; return '৳' + n.toLocaleString('en-BD', {maximumFractionDigits:2}); }
 /* স্থানীয় (ডিভাইসের) তারিখ — আগে UTC ধরা হতো, তাই বাংলাদেশে রাত ১২টা–ভোর ৬টায় আগের দিনের তারিখ আসত */
 function localDateStr(d){ d = d||new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }

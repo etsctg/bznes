@@ -75,11 +75,12 @@ async function renderSalesTable(keep){
   const totalAmt = rows.reduce((s,x)=>s+x.total,0);
   document.getElementById('salesTableWrap').innerHTML = `
     <table>
-      <tr><th>#</th><th>তারিখ</th><th>কাস্টমার</th><th class="num">মোট</th><th class="num">জমা</th><th class="num">বাকি</th><th>স্ট্যাটাস</th><th></th></tr>
+      <tr><th>#</th><th>তারিখ</th><th>কাস্টমার</th><th class="num">মোট</th><th class="num">জমা</th><th class="num">বাকি</th><th>মাধ্যম</th><th>স্ট্যাটাস</th><th></th></tr>
       ${rows.map(s=>`
         <tr>
           <td>${voucherLink('INV', s)}</td><td>${fmtDate(s.date)}</td><td>${esc(s.customerName)}</td>
           <td class="num">${money(s.total)}</td><td class="num">${money(s.paid)}</td><td class="num">${money(s.due)}</td>
+          <td>${s.paid>0?esc(payTag(s)):'—'}</td>
           <td>${s.due<=0?'<span class="pill ok">পরিশোধিত</span>':'<span class="pill warn">বাকি আছে</span>'}${s.returnedTotal>0?' <span class="pill warn">↩️ ফেরত</span>':''}</td>
           <td><button class="icon-btn" onclick="viewSaleDetail(${s.id})" title="বিস্তারিত">👁️</button>
               <button class="icon-btn" onclick="printInvoice(${s.id})" title="প্রিন্ট">🖨️</button>
@@ -87,8 +88,8 @@ async function renderSalesTable(keep){
               ${canEditVoucher(s)?`<button class="icon-btn" onclick="openReturnModal(${s.id})" title="পণ্য ফেরত">↩️</button>`:''}
               ${s.due>0?`<button class="icon-btn" onclick="openInvoicePaymentModal('sale',${s.id})" title="বাকি পরিশোধ">💳</button>`:''}
               ${hasAccess('manager')?`<button class="icon-btn" onclick="deleteSale(${s.id})" title="মুছুন">🗑️</button>`:''}</td>
-        </tr>`).join('') || `<tr><td colspan="8" style="text-align:center;color:var(--muted);">কোনো বিক্রয় নেই</td></tr>`}
-      <tr><td colspan="3" class="foot-total">সর্বমোট</td><td class="foot-total num">${money(totalAmt)}</td><td colspan="4"></td></tr>
+        </tr>`).join('') || `<tr><td colspan="9" style="text-align:center;color:var(--muted);">কোনো বিক্রয় নেই</td></tr>`}
+      <tr><td colspan="3" class="foot-total">সর্বমোট</td><td class="foot-total num">${money(totalAmt)}</td><td colspan="5"></td></tr>
     </table>
   `;
   renderUserBreakdownCard(rows, 'saleUserBreakdownCard', 'বিক্রয়');
@@ -135,25 +136,25 @@ function viewSaleDetail(id){
   if(!s) return;
   const rows = s.items.map(it=>{
     const p = DB.products.find(pp=>pp.id===it.productId);
-    return `<tr><td>${esc(p?p.name:'পণ্য মুছে ফেলা হয়েছে')}</td><td class="num">${esc(itemQtyText(it,p))}</td><td class="num">${esc(itemRateText(it))}</td><td class="num">${money(r2(it.price*it.qty))}</td></tr>`;
+    return `<tr><td>${esc(p?p.name:'পণ্য মুছে ফেলা হয়েছে')}</td><td>${esc(itemDesc(it))}</td><td class="num">${esc(itemQtyText(it,p))}</td><td class="num">${esc(itemRateText(it))}</td><td class="num">${money(r2(it.price*it.qty))}</td></tr>`;
   }).join('');
   openModal(`
     <h3>বিক্রয় বিস্তারিত — ${refNo('INV', s.id)}</h3>
-    <div style="font-size:13px;color:var(--muted);margin-bottom:10px;">তারিখ: ${fmtDate(s.date)} • কাস্টমার: ${esc(s.customerName)}${maskUser(s.createdBy)?' • এন্ট্রি করেছেন: '+esc(maskUser(s.createdBy)):''}${s.editedBy?' • সর্বশেষ এডিট: '+esc(s.editedBy):''}</div>
+    <div style="font-size:13px;color:var(--muted);margin-bottom:10px;">তারিখ: ${fmtDate(s.date)} • কাস্টমার: ${esc(s.customerName)} • মাধ্যম: ${esc(payTag(s))}${maskUser(s.createdBy)?' • এন্ট্রি করেছেন: '+esc(maskUser(s.createdBy)):''}${s.editedBy?' • সর্বশেষ এডিট: '+esc(s.editedBy):''}</div>
     <div class="tbl-wrap"><table>
-      <tr><th>পণ্য</th><th class="num">পরিমাণ</th><th class="num">দর</th><th class="num">সাবটোটাল</th></tr>
+      <tr><th>পণ্য</th><th>বিবরণ</th><th class="num">পরিমাণ</th><th class="num">দর</th><th class="num">সাবটোটাল</th></tr>
       ${rows}
-      ${s.discount ? `<tr><td colspan="3">সাবটোটাল</td><td class="num">${money(s.subtotal||(s.total+s.discount))}</td></tr>
-      <tr><td colspan="3" style="color:var(--danger-text);">ডিসকাউন্ট ${s.discountPercent?`(${s.discountPercent}%)`:''}</td><td class="num" style="color:var(--danger-text);">-${money(s.discount)}</td></tr>` : ''}
-      <tr><td colspan="3" class="foot-total">সর্বমোট</td><td class="foot-total num">${money(s.total)}</td></tr>
+      ${s.discount ? `<tr><td colspan="4">সাবটোটাল</td><td class="num">${money(s.subtotal||(s.total+s.discount))}</td></tr>
+      <tr><td colspan="4" style="color:var(--danger-text);">ডিসকাউন্ট ${s.discountPercent?`(${s.discountPercent}%)`:''}</td><td class="num" style="color:var(--danger-text);">-${money(s.discount)}</td></tr>` : ''}
+      <tr><td colspan="4" class="foot-total">সর্বমোট</td><td class="foot-total num">${money(s.total)}</td></tr>
       ${s.changeGiven
-        ? `<tr><td colspan="3">গ্রাহক দিয়েছেন</td><td class="num">${money(r2(s.paid+s.changeGiven))}</td></tr>
-           <tr><td colspan="3" style="color:var(--success);">ফেরত দেওয়া হয়েছে</td><td class="num" style="color:var(--success);">${money(s.changeGiven)}</td></tr>`
-        : `<tr><td colspan="3">জমা</td><td class="num">${money(s.paid)}</td></tr>`}
-      ${s.returnedTotal>0?`<tr><td colspan="3" style="color:var(--warn-text);">↩️ বিক্রয় ফেরত (${Object.keys(s.retQty||{}).map(pid=>{ const p = DB.products.find(x=>x.id==pid); return esc((p?p.name:'পণ্য')+' '+s.retQty[pid]+' '+(p?p.unit:'')); }).join(', ')})</td><td class="num" style="color:var(--warn-text);">-${money(s.returnedTotal)}</td></tr>
-        ${s.refundedCash>0?`<tr><td colspan="3">নগদ ফেরত দেওয়া হয়েছে</td><td class="num">${money(s.refundedCash)}</td></tr>`:''}
-        <tr><td colspan="3"><b>ফেরতের পর নীট বিক্রয়</b></td><td class="num"><b>${money(r2(s.total-s.returnedTotal))}</b></td></tr>`:''}
-      <tr><td colspan="3"><b>বাকি</b></td><td class="num"><b>${money(s.due)}</b></td></tr>
+        ? `<tr><td colspan="4">গ্রাহক দিয়েছেন</td><td class="num">${money(r2(s.paid+s.changeGiven))}</td></tr>
+           <tr><td colspan="4" style="color:var(--success);">ফেরত দেওয়া হয়েছে</td><td class="num" style="color:var(--success);">${money(s.changeGiven)}</td></tr>`
+        : `<tr><td colspan="4">জমা</td><td class="num">${money(s.paid)}</td></tr>`}
+      ${s.returnedTotal>0?`<tr><td colspan="4" style="color:var(--warn-text);">↩️ বিক্রয় ফেরত (${Object.keys(s.retQty||{}).map(pid=>{ const p = DB.products.find(x=>x.id==pid); return esc((p?p.name:'পণ্য')+' '+s.retQty[pid]+' '+(p?p.unit:'')); }).join(', ')})</td><td class="num" style="color:var(--warn-text);">-${money(s.returnedTotal)}</td></tr>
+        ${s.refundedCash>0?`<tr><td colspan="4">নগদ ফেরত দেওয়া হয়েছে</td><td class="num">${money(s.refundedCash)}</td></tr>`:''}
+        <tr><td colspan="4"><b>ফেরতের পর নীট বিক্রয়</b></td><td class="num"><b>${money(r2(s.total-s.returnedTotal))}</b></td></tr>`:''}
+      <tr><td colspan="4"><b>বাকি</b></td><td class="num"><b>${money(s.due)}</b></td></tr>
     </table></div>
     <div class="modal-actions">
       <button class="btn btn-outline" onclick="closeModal()">বন্ধ করুন</button>
@@ -213,7 +214,7 @@ function openSaleModal(editId){
     if(!canEditVoucher(existing)){ alert('আপনি শুধু নিজের তৈরি করা এন্ট্রি এডিট করতে পারবেন (ম্যানেজার/এডমিন সবগুলো করতে পারবেন)।'); return; }
   }
   editingSaleId = editId || null;
-  saleCart = existing ? existing.items.map(it=>({productId:it.productId, qty:it.qty, price:it.price, ...(it.dispUnit?{dispQty:it.dispQty,dispUnit:it.dispUnit,dispPrice:it.dispPrice}:{}), ...(it.lotId?{lotId:it.lotId,shade:it.shade,batch:it.batch,buyPrice:it.buyPrice}:{}), ...(it.cut?{cut:it.cut,cutId:it.cutId}:{}), ...(it.remnantId?{remnantId:it.remnantId}:{})})) : [];
+  saleCart = existing ? existing.items.map(it=>({productId:it.productId, qty:it.qty, price:it.price, desc:itemDesc(it), ...(it.dispUnit?{dispQty:it.dispQty,dispUnit:it.dispUnit,dispPrice:it.dispPrice}:{}), ...(it.lotId?{lotId:it.lotId,shade:it.shade,batch:it.batch,buyPrice:it.buyPrice}:{}), ...(it.cut?{cut:it.cut,cutId:it.cutId}:{}), ...(it.remnantId?{remnantId:it.remnantId}:{})})) : [];
   entryReset('sale');
   openModal(`
     <div class="entry-head"><h3>${existing?`বিক্রয় এডিট করুন — ${refNo('INV', existing.id)}`:'🧾 নতুন বিক্রয় এন্ট্রি'}</h3></div>

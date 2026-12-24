@@ -604,3 +604,12 @@ body.in-app .fab-group{display:flex;}
 .cn-hint::after{max-width:min(380px,82vw);white-space:normal;font-size:12.5px;line-height:1.6;}
 .set-note.cn,.sub.cn{display:inline-block;}
 .topbar h2 + .sub.cn{display:inline-block;vertical-align:middle;margin-left:6px;}
+
+.cr-desc{width:100%;margin-top:4px;padding:4px 7px;font-size:12.5px;border-radius:6px;background:var(--panel);border:1px solid var(--line);color:var(--ink);}
+/* প্রিন্টে স্ক্রিনের থিম-রঙ যাবে না — সাদা কাগজে কালো লেখা */
+@media print{
+  html, body{background:#fff !important;color:#000 !important;}
+  #printArea, #printArea *{color:#000 !important;text-shadow:none !important;box-shadow:none !important;}
+  #printArea table, #printArea tr, #printArea td{background:transparent !important;}
+  #printArea th{background:#eee !important;}
+}

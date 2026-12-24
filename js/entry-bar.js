@@ -536,6 +536,7 @@ function entryAdd(kind){
       } else {
         const line = kind==='sale' ? {productId:p.id, qty:sp.qty, ...(Math.abs(price-p.sellPrice)>1e-6?{price}:{}), ...lotFields} : {productId:p.id, qty:sp.qty, color, shelf, price, newSell, ...purchLot};
         if(useAlt){ line.dispQty = sp.qEnt; line.dispUnit = dispUnit; line.dispPrice = r2(sp.shown); }
+        if(kind==='sale' && st.keepDesc && st.keepDesc.pid==p.id){ line.desc = st.keepDesc.desc; st.keepDesc = null; }
         cart.push(line);
       }
     });
@@ -564,6 +565,7 @@ function entryEditLine(kind, i){
   if(entryState[kind].productId || eEl(kind,'Prod').value.trim()){ if(!entryFlush(kind)) return; }
   const idx = cart.indexOf(line);
   cart.splice(idx,1);
+  if(kind==='sale' && line.desc!=null) entryState.sale.keepDesc = {pid:line.productId, desc:line.desc};
   const p = DB.products.find(x=>x.id==line.productId);
   if(line.cut){ toast('✂️ কাটা লাইন এডিট করা যায় না — লাইনটি সরানো হলো, পরিমাণ নতুন করে দিন'); cfg.renderList(); cfg.recalc(); return; }
   entryReset(kind);
@@ -601,6 +603,7 @@ function cartRowsHtml(kind, cart){
     return `<div class="cart-row">
       <div>
         <div class="cr-name">${i+1}. ${esc(p?p.name:'মুছে ফেলা পণ্য')}${bits?` <span class="sugg-bits">— ${esc(bits)}</span>`:''}${l.lotId?` <span class="sugg-bits">• শেড ${esc(l.shade||'-')} ব্যাচ ${esc(l.batch||'-')}</span>`:''}${(kind==='purchase'&&(l.shade||l.batch))?` <span class="sugg-bits">• শেড ${esc(l.shade||'-')} ব্যাচ ${esc(l.batch||'-')}</span>`:''}${l.cut?' <span class="sugg-bits">• ✂️ কাটা'+(l.cut.remnantSft>0?` (রেমন্যান্ট ${l.cut.remnantSft} SFT)`:'')+'</span>':''}${l.remnantId?' <span class="sugg-bits">• ✂️ রেমন্যান্ট</span>':''}</div>
+        ${kind==='sale'?`<input class="cr-desc" type="text" maxlength="120" placeholder="বিবরণ" aria-label="বিবরণ" value="${esc(itemDesc(l))}" oninput="saleCart[${i}].desc=this.value" onkeydown="if(event.key==='Enter'){event.preventDefault();eEl('sale','Prod').focus();}">`:''}
         <div class="cr-meta">${l.dispUnit ? `${l.dispQty} ${esc(l.dispUnit)} (${l.qty} ${esc(p?p.unit||'':'')}) × ${money(l.dispPrice!=null?l.dispPrice:price)}/${esc(l.dispUnit)}` : `${money(r2(price))} × ${l.qty} ${esc(p?p.unit||'':'')}`}${extra?' • '+esc(extra):''}</div>
       </div>
       <div class="cr-sub">${money(r2(price*l.qty))}</div>
@@ -667,7 +670,7 @@ function saveSale(){
     const p = DB.products.find(x=>x.id==l.productId);
     const pr = salePriceOf(l,p);
     return {productId:p.id, qty:Number(l.qty), price:pr, buyPrice:(l.buyPrice!=null?Number(l.buyPrice):p.buyPrice), _stock:p.stock, _name:p.name,
-      ...(l.lotId?{lotId:l.lotId, shade:l.shade||'', batch:l.batch||''}:{}), ...(l.cut?{cut:l.cut}:{}), ...(l.remnantId?{remnantId:l.remnantId}:{}), ...(l.dispUnit?{dispQty:l.dispQty,dispUnit:l.dispUnit,dispPrice:(l.dispPrice!=null?l.dispPrice:r2(pr*(p.factor>0?p.factor:1)))}:{})};
+      ...(l.lotId?{lotId:l.lotId, shade:l.shade||'', batch:l.batch||''}:{}), ...(l.cut?{cut:l.cut}:{}), ...(l.remnantId?{remnantId:l.remnantId}:{}), ...(l.dispUnit?{dispQty:l.dispQty,dispUnit:l.dispUnit,dispPrice:(l.dispPrice!=null?l.dispPrice:r2(pr*(p.factor>0?p.factor:1)))}:{}), desc:itemDesc(l).trim()};
   });
   if(!items.length){ alert('অন্তত একটি পণ্য যোগ করুন'); return; }
   // পরিমাণ ও দর (রেট) দুটোই বাধ্যতামূলক — না থাকলে মেমো সেভ হবে না
@@ -765,7 +768,7 @@ function saveSale(){
 
   batch.set(fsDB.collection('erp_sales').doc(String(saleId)), {
     id:saleId, date, customerId:custId, customerName: cust.name,
-    items: items.map(({productId,qty,price,buyPrice,dispQty,dispUnit,dispPrice,lotId,shade,batch,cut,cutId,remnantId})=>({productId,qty,price,buyPrice, ...(dispUnit?{dispQty,dispUnit,dispPrice}:{}), ...(lotId?{lotId,shade,batch}:{}), ...(cut?{cut,cutId}:{}), ...(remnantId?{remnantId}:{})})), subtotal, discount, discountPercent,
+    items: items.map(({productId,qty,price,buyPrice,dispQty,dispUnit,dispPrice,lotId,shade,batch,cut,cutId,remnantId,desc})=>({productId,qty,price,buyPrice, ...(desc?{desc}:{}), ...(dispUnit?{dispQty,dispUnit,dispPrice}:{}), ...(lotId?{lotId,shade,batch}:{}), ...(cut?{cut,cutId}:{}), ...(remnantId?{remnantId}:{})})), subtotal, discount, discountPercent,
     total, paid, due, cogs, changeGiven, ...readPayMethod('sf'),
     createdBy: original?original.createdBy:(currentUser?currentUser.name:''),
     createdByUsername: original?original.createdByUsername:(currentUser?currentUser.username:''),

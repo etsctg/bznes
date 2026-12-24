@@ -50,11 +50,11 @@ function renderExpenseTable(){
     </table></div></div>`:''}`;
   document.getElementById('expenseTableWrap').innerHTML = `
     <table>
-      <tr><th>তারিখ</th><th>খাত</th><th>বিবরণ</th><th class="num">পরিমাণ</th><th></th></tr>
+      <tr><th>তারিখ</th><th>খাত</th><th>বিবরণ</th><th class="num">পরিমাণ</th><th>মাধ্যম</th><th></th></tr>
       ${rows.map(e=>`<tr><td>${fmtDate(e.date)}</td><td>${esc(e.category)}</td><td>${esc(e.note||'-')}</td>
-        <td class="num">${money(e.amount)}</td><td>${hasAccess('manager')?`<button class="icon-btn" onclick="deleteExpense(${e.id})" title="মুছুন">🗑️</button>`:''}</td></tr>`).join('')
-        || `<tr><td colspan="5" style="text-align:center;color:var(--muted);">এই ফিল্টারে কোনো খরচ নেই (উপরে "সব সময়" চেপে দেখুন)</td></tr>`}
-      <tr><td colspan="3" class="foot-total">সর্বমোট</td><td class="foot-total num">${money(total)}</td><td></td></tr>
+        <td class="num">${money(e.amount)}</td><td>${esc(payTag(e))}</td><td>${hasAccess('manager')?`<button class="icon-btn" onclick="deleteExpense(${e.id})" title="মুছুন">🗑️</button>`:''}</td></tr>`).join('')
+        || `<tr><td colspan="6" style="text-align:center;color:var(--muted);">এই ফিল্টারে কোনো খরচ নেই (উপরে "সব সময়" চেপে দেখুন)</td></tr>`}
+      <tr><td colspan="3" class="foot-total">সর্বমোট</td><td class="foot-total num">${money(total)}</td><td colspan="2"></td></tr>
     </table>
   `;
 }

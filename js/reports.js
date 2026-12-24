@@ -107,6 +107,7 @@ async function renderRepSummary(){
       <div class="stat-card ${netProfit>=0?'teal':'danger'}"><div class="lbl">নীট লাভ/ক্ষতি</div><div class="val" style="color:${netProfit>=0?'var(--success)':'var(--danger-text)'}">${money(netProfit)}</div></div>
     </div>
     <div class="set-note" style="max-width:none;">সময়: <b>${repRangeText()}</b>${totalReturns>0?` • বিক্রয় ফেরত (নীট বিক্রয় থেকে বাদ): <b>${money(totalReturns)}</b>`:''}${totalPurRet>0?` • ক্রয় ফেরত (নীট ক্রয় থেকে বাদ): <b>${money(totalPurRet)}</b>`:''}${totalPurExtra>0?` • ক্রয়ের অতিরিক্ত খরচ (পণ্যের ল্যান্ডেড মূল্যে যুক্ত, আলাদা খরচ নয়): <b>${money(totalPurExtra)}</b>`:''} • গ্রস মার্জিন <b>${gm.toFixed(1)}%</b> • নীট মার্জিন <b>${nm.toFixed(1)}%</b>। বিস্তারিত দেখতে উপরের ট্যাব — <b>দিনভিত্তিক</b>, <b>পণ্যভিত্তিক লাভ</b>, <b>পার্টি/ইউজার</b>।</div>
+    <div class="card" id="payModeCard" style="margin-top:16px;"></div>
     <div class="card" style="margin-top:16px;">
       <h3>খাতভিত্তিক খরচ বিশ্লেষণ</h3>
       <div class="tbl-wrap"><table>
@@ -114,6 +115,7 @@ async function renderRepSummary(){
         ${cats.map(c=>`<tr><td>${esc(c)}</td><td class="num">${money(expByCat[c])}</td><td class="num">${totalExpense?(expByCat[c]/totalExpense*100).toFixed(1):0}%</td></tr>`).join('') || '<tr><td colspan="3" style="text-align:center;color:var(--muted);">এই সময়ে কোনো খরচ নেই</td></tr>'}
       </table></div>
     </div>`;
+  renderPayModeCard(repRange.from||null, repRange.to||null);
 }
 /* ---------- ২. দিনভিত্তিক / মাসিক ---------- */
 async function renderRepDaily(){

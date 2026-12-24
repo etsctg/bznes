@@ -31,19 +31,25 @@ function nextDateStr(d){
   return `${dt.getFullYear()}-${z(dt.getMonth()+1)}-${z(dt.getDate())}`;
 }
 
+/* বিক্রয়/ক্রয়ের `paid`-এ পরে ভাউচারে নেওয়া টাকাও যুক্ত থাকে — তাই ভাউচার ধরে সেই অঙ্ক বের করা হয় (পরিশোধের তারিখ আগে-পরে যাই হোক) */
+async function loadInvoicePaid(docs){
+  const ids = docs.map(d=>d.data().id), invPaid = {};
+  for(let i=0;i<ids.length;i+=30){
+    const snap = await fsDB.collection('erp_due_payments').where('voucherId','in',ids.slice(i,i+30)).get();
+    snap.docs.forEach(x=>{ const p = x.data(); invPaid[p.voucherId] = r2((invPaid[p.voucherId]||0) + (Number(p.amount)||0)); });
+  }
+  return invPaid;
+}
 async function loadCashbookData(date){
-  const [salesSnap, purchSnap, dueSnap, retSnap, openSnap, pretSnap, laterSnap] = await Promise.all([
+  const [salesSnap, purchSnap, dueSnap, retSnap, openSnap, pretSnap] = await Promise.all([
     fsDB.collection('erp_sales').where('date','==',date).get(),
     fsDB.collection('erp_purchases').where('date','==',date).get(),
     fsDB.collection('erp_due_payments').where('date','==',date).get(),
     fsDB.collection('erp_returns').where('date','==',date).get(),
     fsDB.collection('erp_cash_opening').doc(date).get(),
-    fsDB.collection('erp_purchase_returns').where('date','==',date).get().catch(()=>({docs:[]})),
-    /* এই দিন বা এর পরে নেওয়া ভাউচার-ভিত্তিক বাকি-পরিশোধ — বিক্রয়/ক্রয়ের `paid` সংখ্যায় এগুলো আগেই যুক্ত হয়ে আছে, তাই দিনের নগদে দু-বার ধরা ঠেকাতে বাদ দিতে লাগে */
-    fsDB.collection('erp_due_payments').where('date','>=',date).get().catch(()=>({docs:[]}))
+    fsDB.collection('erp_purchase_returns').where('date','==',date).get().catch(()=>({docs:[]}))
   ]);
-  const invPaid = {};
-  laterSnap.docs.forEach(x=>{ const p = x.data(); if(p.voucherId && (p.voucherType==='sale' || p.voucherType==='purchase')) invPaid[p.voucherId] = r2((invPaid[p.voucherId]||0) + (Number(p.amount)||0)); });
+  const invPaid = await loadInvoicePaid([...salesSnap.docs, ...purchSnap.docs]);
   return {
     sales: salesSnap.docs.map(d=>d.data()),
     purchases: purchSnap.docs.map(d=>d.data()),
@@ -255,4 +261,19 @@ function buildCashbookModel(){
 function shareCashbook(){
   if(!cbData){ toast('আগে পেজ লোড হতে দিন'); return; }
   shareDoc(buildCashbookModel());
+}
+
+/* রিপোর্টের জন্য: বেছে নেওয়া সময়ে ক্যাশ ও ব্যাংকে কত এলো/গেল (ক্যাশবুকের একই হিসাব-নিয়মে) */
+async function renderPayModeCard(from, to){
+  const host = document.getElementById('payModeCard'); if(!host) return;
+  try{
+    const get = c=>{ let q = fsDB.collection(c); if(from) q = q.where('date','>=',from); if(to) q = q.where('date','<=',to); return q.get(); };
+    const [sa, pu, du, re, pr] = await Promise.all(['erp_sales','erp_purchases','erp_due_payments','erp_returns','erp_purchase_returns'].map(get));
+    const arr = x=>x.docs.map(d=>d.data());
+    const d = {sales:arr(sa), purchases:arr(pu), duePayments:arr(du), returns:arr(re), purReturns:arr(pr), invPaid:await loadInvoicePaid([...sa.docs, ...pu.docs]),
+      expenses:DB.expenses.filter(e=>(!from||e.date>=from) && (!to||e.date<=to))};
+    const c = cbTotals(d,'cash'), b = cbTotals(d,'bank');
+    const row = (l,t)=>`<tr><td>${l}</td><td class="num">${money(t.inTotal)}</td><td class="num">${money(t.outTotal)}</td><td class="num"><b>${money(r2(t.inTotal-t.outTotal))}</b></td></tr>`;
+    host.innerHTML = `<h3>💵 ক্যাশ ও 🏦 ব্যাংক লেনদেন</h3><div class="tbl-wrap"><table><tr><th>মাধ্যম</th><th class="num">প্রাপ্তি</th><th class="num">পরিশোধ</th><th class="num">নীট</th></tr>${row('💵 ক্যাশ (নগদ)',c)}${row('🏦 ব্যাংক / কার্ড / মোবাইল',b)}</table></div>`;
+  }catch(e){ console.warn(e); host.innerHTML = '<h3>💵 ক্যাশ ও 🏦 ব্যাংক লেনদেন</h3><div class="help-warn">লোড করা যায়নি</div>'; }
 }

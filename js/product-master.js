@@ -18,7 +18,7 @@
     const extra = u.filter(x=>x.name!=='SFT' && !(isTile && x.name==='বক্স'));
     const ex = i => extra[i] || {};
     const v = x => (x==null||x===0)?'':esc(x);
-    return `<details id="pm_box" style="margin:10px 0;border:1px solid var(--border,#3a4d49);border-radius:8px;padding:8px 10px;" ${(p&&(p.category||p.conv))?'open':''}>
+    return `<details id="pm_box" style="margin:10px 0;border:1px solid var(--border,#3a4d49);border-radius:8px;padding:8px 10px;" ${(!p||p.desc||p.category||p.conv)?'open':''}>
       <summary style="cursor:pointer;font-weight:700;">📐 ক্যাটাগরি, একক-রূপান্তর ও টাইলস (ঐচ্ছিক)</summary>
       <div class="form-row" style="margin-top:8px;">
         <div><label>ক্যাটাগরি</label><input id="pm_cat" list="pmCatList" autocomplete="off" value="${p?esc(p.category||''):''}" placeholder="যেমন: টাইলস"><datalist id="pmCatList">${pmCategoryList().map(x=>`<option value="${esc(x)}">`).join('')}</datalist></div>

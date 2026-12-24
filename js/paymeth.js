@@ -26,3 +26,9 @@ function payLabel(rec){
   if(m==='cash') return 'নগদ'; if(m==='bank') return 'ব্যাংক'; if(m==='card') return 'কার্ড';
   return (rec.payChannel||'মোবাইল ব্যাংকিং')+' (মোবাইল ব্যাংকিং)';
 }
+/* তালিকায় দেখানোর ছোট লেখা: নগদ, অথবা ব্যাংক (কার্ড/বিকাশ…) */
+function payTag(rec){
+  if(payModeOf(rec)==='cash') return '💵 ক্যাশ';
+  const m = rec.payMethod;
+  return '🏦 ব্যাংক' + (m==='card' ? ' · কার্ড' : (m==='mfs' ? ' · '+(rec.payChannel||'মোবাইল') : ''));
+}

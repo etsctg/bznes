@@ -264,6 +264,7 @@ function whatsappText(){
 function printDoc(o){
   const mode = paperMode(), pa = document.getElementById('printArea');
   const items = o.items||[], totals = o.totals||[], meta = o.meta||[];
+  const hasDesc = items.some(it=>it.desc!=null);
   let html;
   if(mode==='a4'){
     html = `
@@ -272,8 +273,8 @@ function printDoc(o){
       <div style="text-align:left;">${meta.map(([l,v])=>`<div><b>${l}:</b> ${v}</div>`).join('')}</div>
     </div>
     ${items.length?`<table class="inv-table">
-      <tr><th>পণ্য</th><th class="num">পরিমাণ</th><th class="num">${o.rateLabel||'দর'}</th><th class="num">সাবটোটাল</th></tr>
-      ${items.map(it=>`<tr><td>${it.name}</td><td class="num">${it.qty}</td><td class="num">${it.rate}</td><td class="num">${it.sub}</td></tr>`).join('')}
+      <tr><th>পণ্য</th>${hasDesc?'<th>বিবরণ</th>':''}<th class="num">পরিমাণ</th><th class="num">${o.rateLabel||'দর'}</th><th class="num">সাবটোটাল</th></tr>
+      ${items.map(it=>`<tr><td>${it.name}</td>${hasDesc?`<td>${it.desc||''}</td>`:''}<td class="num">${it.qty}</td><td class="num">${it.rate}</td><td class="num">${it.sub}</td></tr>`).join('')}
     </table>`:''}
     <table class="inv-table" style="width:300px;margin-inline-start:auto;">
       ${totals.map(t=>`<tr><td>${t.bold?`<b>${t.label}</b>`:t.label}</td><td class="num">${t.bold?`<b>${t.value}</b>`:t.value}</td></tr>`).join('')}

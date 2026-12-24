@@ -151,8 +151,14 @@ async function printLabels(){
 
 /* ---------- ৪) ক্যামেরা স্ক্যানার ---------- */
 let _scan = null;
+let _audio = null;
 function scanBeep(){
-  try{ const c = new (window.AudioContext||window.webkitAudioContext)(); const o = c.createOscillator(), g = c.createGain(); o.connect(g); g.connect(c.destination); o.frequency.value = 1100; g.gain.value = .08; o.start(); setTimeout(()=>{ o.stop(); c.close(); }, 110); }catch(e){}
+  try{
+    _audio = _audio || new (window.AudioContext||window.webkitAudioContext)();   // একটাই অডিও-চ্যানেল — বারবার নতুন করলে মোবাইলে বিপ বন্ধ হয়ে যায়
+    if(_audio.state==='suspended') _audio.resume();
+    const o = _audio.createOscillator(), g = _audio.createGain(); o.connect(g); g.connect(_audio.destination);
+    o.frequency.value = 1100; g.gain.value = .12; o.start(); o.stop(_audio.currentTime + 0.12);
+  }catch(e){}
   try{ if(navigator.vibrate) navigator.vibrate(60); }catch(e){}
 }
 function closeScanner(){
@@ -166,7 +172,7 @@ function scanHit(text){
   text = String(text||'').trim(); if(!text) return;
   const now = Date.now();
   /* একই পণ্য ক্যামেরার সামনে স্থির থাকলে এক স্ক্যান; সরিয়ে আবার (বা নতুন একই-কোডের পণ্য) দেখালে নতুন স্ক্যান — প্রতিটাতে বিপ + পরিমাণ ১ */
-  const sameHold = (text===s.last && now-(s.seenAt||0) < 700);
+  const sameHold = (text===s.last && now-(s.seenAt||0) < 1500);
   s.seenAt = now;
   if(sameHold) return;
   s.last = text; s.lastAt = now;
@@ -231,7 +237,7 @@ function openScanner(onResult, opts){
 
 /* ---------- ৫) এন্ট্রি বারে স্ক্যান / বারকোড-গান ---------- */
 function scanForEntry(kind){
-  openScanner(code=>entryScanCode(kind, code), {continuous: kind==='sale', title:'পণ্যের বারকোড স্ক্যান'});
+  openScanner(code=>entryScanCode(kind, code), {continuous: true, title:'পণ্যের বারকোড স্ক্যান'});
   scanLogUpdate(kind);
 }
 /* স্ক্যানারের নিচেই চলতি স্লিপ দেখায় — স্ক্যান করে পণ্য যোগ হলো কিনা সাথে সাথে বোঝা যায় */
@@ -252,21 +258,19 @@ function entryScanCode(kind, code, viaGun){
   const p = findProductByCode(code);
   if(!p){
     toast('❌ এই কোডে কোনো পণ্য নেই: '+code);
-    if(kind==='purchase'){ openQuickProduct(); const c = document.getElementById('np_code'); if(c){ c.value = code; const d = c.closest('details'); if(d) d.open = true; } }
+    if(kind==='purchase'){ closeScanner(); openQuickProduct(); const c = document.getElementById('np_code'); if(c){ c.value = code; const d = c.closest('details'); if(d) d.open = true; } }
     return;
   }
   if(viaGun) scanBeep();                                   // বারকোড-গান/কোড-লেখায়ও বিপ (ক্যামেরায় scanHit নিজেই দেয়)
   entryPick(kind, p.id);
-  if(kind==='sale'){
     /* প্রতি স্ক্যানে ঠিক ১টি — বেশি লাগলে লাইনের পরিমাণ হাতে বদলান (আগে ঘরে লেখা পরিমাণ থাকলে সেটাই যোগ হতো) */
-    try{ const u = eEl('sale','Unit'); if(u && u.options && u.options.length>1 && u.selectedIndex!==0){ u.selectedIndex = 0; entryUnitChanged('sale'); } }catch(e){}
-    eEl('sale','Qty').value = 1;
-    window._noDupWarn = true; let ok; try{ ok = entryAdd('sale'); } finally { window._noDupWarn = false; }
-    const msg = eEl('sale','Msg');
+    try{ const u = eEl(kind,'Unit'); if(u && u.options && u.options.length>1 && u.selectedIndex!==0){ u.selectedIndex = 0; entryUnitChanged(kind); } }catch(e){}
+    eEl(kind,'Qty').value = 1;
+    window._noDupWarn = true; let ok; try{ ok = entryAdd(kind); } finally { window._noDupWarn = false; }
+    const msg = eEl(kind,'Msg');
     if(ok){ toast('✅ '+p.name); scanSetMsg('✔ যোগ হলো: '+p.name+' — আরও স্ক্যান করুন, শেষ হলে "বন্ধ" চাপুন', 'var(--success)'); }
     else if(msg && msg.textContent){ toast('⚠️ '+msg.textContent); scanSetMsg('⚠️ '+msg.textContent, 'var(--danger-text)'); }
-    scanLogUpdate('sale');
-  }
+    scanLogUpdate(kind);
 }
 
 /* ---------- ৬) ভাউচার নম্বর দিয়ে খোঁজা ---------- */

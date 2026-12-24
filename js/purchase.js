@@ -51,11 +51,12 @@ async function renderPurchaseTable(keep){
   if(viewMode==='items'){ renderPurchaseItemReport(rows); renderUserBreakdownCard(rows, 'purUserBreakdownCard', 'ক্রয়'); return; }
   document.getElementById('purchaseTableWrap').innerHTML = `
     <table>
-      <tr><th>#</th><th>তারিখ</th><th>সাপ্লায়ার</th><th class="num">মোট</th><th class="num">জমা</th><th class="num">বাকি</th><th>স্ট্যাটাস</th><th></th></tr>
+      <tr><th>#</th><th>তারিখ</th><th>সাপ্লায়ার</th><th class="num">মোট</th><th class="num">জমা</th><th class="num">বাকি</th><th>মাধ্যম</th><th>স্ট্যাটাস</th><th></th></tr>
       ${rows.map(s=>`
         <tr>
           <td>${voucherLink('PUR', s, 'purchase')}</td><td>${fmtDate(s.date)}</td><td>${esc(s.supplierName)}</td>
           <td class="num">${money(s.total)}</td><td class="num">${money(s.paid)}</td><td class="num">${money(s.due)}</td>
+          <td>${s.paid>0?esc(payTag(s)):'—'}</td>
           <td>${s.due<=0?'<span class="pill ok">পরিশোধিত</span>':'<span class="pill warn">বাকি আছে</span>'}${s.returnedTotal>0?' <span class="pill warn">↩️ ফেরত</span>':''}${s.extraTotal>0||(s.extras&&s.extras.length)?' <span class="pill" title="অতিরিক্ত খরচ যুক্ত">🚚</span>':''}</td>
           <td><button class="icon-btn" onclick="viewPurchaseDetail(${s.id})" title="বিস্তারিত">👁️</button>
               ${hasAccess('manager')?`<button class="icon-btn" onclick="openPurchaseReturnModal(${s.id})" title="ক্রয় ফেরত (সাপ্লায়ারকে)">↩️</button>`:''}
@@ -63,7 +64,7 @@ async function renderPurchaseTable(keep){
               <button class="icon-btn" onclick="sharePurchaseVoucher(${s.id})" title="ছবি শেয়ার">📤</button>
               ${s.due>0?`<button class="icon-btn" onclick="openInvoicePaymentModal('purchase',${s.id})" title="বাকি পরিশোধ">💳</button>`:''}
               ${hasAccess('manager')?`<button class="icon-btn" onclick="deletePurchase(${s.id})" title="মুছুন">🗑️</button>`:''}</td>
-        </tr>`).join('') || `<tr><td colspan="8" style="text-align:center;color:var(--muted);">কোনো ক্রয় নেই</td></tr>`}
+        </tr>`).join('') || `<tr><td colspan="9" style="text-align:center;color:var(--muted);">কোনো ক্রয় নেই</td></tr>`}
     </table>
   `;
   renderUserBreakdownCard(rows, 'purUserBreakdownCard', 'ক্রয়');
@@ -92,7 +93,7 @@ function renderPurchaseItemReport(rows){
               <button class="icon-btn" onclick="sharePurchaseVoucher(${l.pur.id})" title="ছবি শেয়ার">📤</button>
               ${l.pur.due>0?`<button class="icon-btn" onclick="openInvoicePaymentModal('purchase',${l.pur.id})" title="বাকি পরিশোধ">💳</button>`:''}
               ${hasAccess('manager')?`<button class="icon-btn" onclick="deletePurchase(${l.pur.id})" title="মুছুন">🗑️</button>`:''}</td>
-        </tr>`).join('') || `<tr><td colspan="8" style="text-align:center;color:var(--muted);">কোনো ক্রয় নেই</td></tr>`}
+        </tr>`).join('') || `<tr><td colspan="9" style="text-align:center;color:var(--muted);">কোনো ক্রয় নেই</td></tr>`}
       <tr><td colspan="4" class="foot-total">সর্বমোট</td><td class="foot-total num">${money(totalLineAmt)}</td><td colspan="3"></td></tr>
     </table>
   `;
@@ -110,7 +111,7 @@ function viewPurchaseDetail(id){
   }).join('');
   openModal(`
     <h3>ক্রয় বিস্তারিত — ${refNo('PUR', pur.id)}</h3>
-    <div style="font-size:13px;color:var(--muted);margin-bottom:10px;">তারিখ: ${fmtDate(pur.date)} • সাপ্লায়ার: ${esc(pur.supplierName)}${maskUser(pur.createdBy)?' • এন্ট্রি করেছেন: '+esc(maskUser(pur.createdBy)):''}${pur.editedBy?' • সর্বশেষ এডিট: '+esc(pur.editedBy):''}</div>
+    <div style="font-size:13px;color:var(--muted);margin-bottom:10px;">তারিখ: ${fmtDate(pur.date)} • সাপ্লায়ার: ${esc(pur.supplierName)} • মাধ্যম: ${esc(payTag(pur))}${maskUser(pur.createdBy)?' • এন্ট্রি করেছেন: '+esc(maskUser(pur.createdBy)):''}${pur.editedBy?' • সর্বশেষ এডিট: '+esc(pur.editedBy):''}</div>
     <div class="tbl-wrap"><table>
       <tr><th>পণ্য</th><th class="num">পরিমাণ</th><th class="num">ক্রয়মূল্য</th><th class="num">সাবটোটাল</th><th></th></tr>
       ${rows}
